@@ -21,6 +21,12 @@
         "nanoid"
       ]
     },
+    "https://github.com/advisories/GHSA-2g46-22mc-6gwp": {
+      "severity": "high",
+      "packages": [
+        "node-forge"
+      ]
+    },
     "https://github.com/advisories/GHSA-2v37-7h3g-55p8": {
       "severity": "high",
       "packages": [
@@ -31,6 +37,12 @@
       "severity": "low",
       "packages": [
         "node-forge"
+      ]
+    },
+    "https://github.com/advisories/GHSA-3wwj-8j6r-q339": {
+      "severity": "high",
+      "packages": [
+        "tar"
       ]
     },
     "https://github.com/advisories/GHSA-4487-j8r4-4g2f": {
@@ -49,6 +61,12 @@
       "severity": "low",
       "packages": [
         "fast-xml-parser"
+      ]
+    },
+    "https://github.com/advisories/GHSA-4pf9-5fpx-xmr6": {
+      "severity": "high",
+      "packages": [
+        "tar"
       ]
     },
     "https://github.com/advisories/GHSA-525v-9gp9-w22h": {
@@ -99,6 +117,12 @@
         "brace-expansion"
       ]
     },
+    "https://github.com/advisories/GHSA-6jpm-p5cq-9q44": {
+      "severity": "moderate",
+      "packages": [
+        "terser"
+      ]
+    },
     "https://github.com/advisories/GHSA-6qrw-m8cv-hcxf": {
       "severity": "high",
       "packages": [
@@ -115,6 +139,18 @@
       "severity": "high",
       "packages": [
         "browserslist"
+      ]
+    },
+    "https://github.com/advisories/GHSA-7c32-79xj-j3jp": {
+      "severity": "high",
+      "packages": [
+        "tar"
+      ]
+    },
+    "https://github.com/advisories/GHSA-7cfw-w2rf-f3jc": {
+      "severity": "moderate",
+      "packages": [
+        "fast-xml-parser"
       ]
     },
     "https://github.com/advisories/GHSA-7wch-p9px-956x": {
@@ -144,6 +180,12 @@
         "vue-i18n"
       ]
     },
+    "https://github.com/advisories/GHSA-9hmx-4f52-v64x": {
+      "severity": "high",
+      "packages": [
+        "tar"
+      ]
+    },
     "https://github.com/advisories/GHSA-9wg5-mj3p-v49q": {
       "severity": "low",
       "packages": [
@@ -154,6 +196,18 @@
       "severity": "high",
       "packages": [
         "browserslist"
+      ]
+    },
+    "https://github.com/advisories/GHSA-c859-jr93-m5j4": {
+      "severity": "moderate",
+      "packages": [
+        "minimatch"
+      ]
+    },
+    "https://github.com/advisories/GHSA-ffhw-4r4q-5cwv": {
+      "severity": "high",
+      "packages": [
+        "tar"
       ]
     },
     "https://github.com/advisories/GHSA-fxqj-rqcc-2cmp": {
@@ -168,6 +222,18 @@
         "minimatch"
       ]
     },
+    "https://github.com/advisories/GHSA-ghv9-86vm-4v8m": {
+      "severity": "critical",
+      "packages": [
+        "cross-spawn"
+      ]
+    },
+    "https://github.com/advisories/GHSA-gvrf-jx37-rjv5": {
+      "severity": "high",
+      "packages": [
+        "tar"
+      ]
+    },
     "https://github.com/advisories/GHSA-h46v-rmh6-fq4f": {
       "severity": "moderate",
       "packages": [
@@ -178,6 +244,12 @@
       "severity": "low",
       "packages": [
         "node-forge"
+      ]
+    },
+    "https://github.com/advisories/GHSA-hqgx-p3r3-2cfg": {
+      "severity": "high",
+      "packages": [
+        "tar"
       ]
     },
     "https://github.com/advisories/GHSA-hqq3-7jhf-c5jx": {
@@ -198,16 +270,52 @@
         "node-forge"
       ]
     },
+    "https://github.com/advisories/GHSA-jmj2-9c5q-vw73": {
+      "severity": "high",
+      "packages": [
+        "tar"
+      ]
+    },
     "https://github.com/advisories/GHSA-m5mm-p8h7-m29v": {
       "severity": "low",
       "packages": [
         "serialize-javascript"
       ]
     },
+    "https://github.com/advisories/GHSA-m6qr-m48x-3xhh": {
+      "severity": "high",
+      "packages": [
+        "cross-spawn"
+      ]
+    },
     "https://github.com/advisories/GHSA-mh99-v99m-4gvg": {
       "severity": "high",
       "packages": [
         "brace-expansion"
+      ]
+    },
+    "https://github.com/advisories/GHSA-mhqm-9wj8-w7r4": {
+      "severity": "high",
+      "packages": [
+        "tar"
+      ]
+    },
+    "https://github.com/advisories/GHSA-mpg7-vg3p-wc3m": {
+      "severity": "high",
+      "packages": [
+        "tar"
+      ]
+    },
+    "https://github.com/advisories/GHSA-p96f-8xj2-g85p": {
+      "severity": "moderate",
+      "packages": [
+        "tar"
+      ]
+    },
+    "https://github.com/advisories/GHSA-ph3c-p786-j4rp": {
+      "severity": "high",
+      "packages": [
+        "tar"
       ]
     },
     "https://github.com/advisories/GHSA-q2hr-2g5m-vwhr": {
@@ -222,6 +330,12 @@
         "brace-expansion"
       ]
     },
+    "https://github.com/advisories/GHSA-qv2w-fc3h-pm27": {
+      "severity": "high",
+      "packages": [
+        "tar"
+      ]
+    },
     "https://github.com/advisories/GHSA-r28c-9q8g-f849": {
       "severity": "high",
       "packages": [
@@ -229,6 +343,12 @@
       ]
     },
     "https://github.com/advisories/GHSA-r292-9mhp-454m": {
+      "severity": "high",
+      "packages": [
+        "tar"
+      ]
+    },
+    "https://github.com/advisories/GHSA-rgjp-p5j7-w36x": {
       "severity": "high",
       "packages": [
         "tar"
@@ -262,6 +382,24 @@
       "severity": "moderate",
       "packages": [
         "baseline-browser-mapping"
+      ]
+    },
+    "https://github.com/advisories/GHSA-w73w-hhm4-q25p": {
+      "severity": "low",
+      "packages": [
+        "node-forge"
+      ]
+    },
+    "https://github.com/advisories/GHSA-wpwg-r92p-fjjh": {
+      "severity": "high",
+      "packages": [
+        "tar"
+      ]
+    },
+    "https://github.com/advisories/GHSA-xm6h-2993-3ch9": {
+      "severity": "high",
+      "packages": [
+        "tar"
       ]
     }
   }
