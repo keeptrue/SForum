@@ -131,12 +131,6 @@
         "vue-i18n"
       ]
     },
-    "https://github.com/advisories/GHSA-86w9-cpqp-85rv": {
-      "severity": "high",
-      "packages": [
-        "node-forge"
-      ]
-    },
     "https://github.com/advisories/GHSA-8hrf-8g6f-7xwp": {
       "severity": "high",
       "packages": [
