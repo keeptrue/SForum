@@ -5019,8 +5019,8 @@
       },
       "newcomers": {
         "title": "新人限制",
-        "description": "新注册用户在信任期内使用更严格的发帖冷却、日限与外链限制，降低垃圾内容风险。",
-        "recommended": "推荐：7 天信任期、发帖冷却 5 分钟、评论冷却 1 分钟、每日 3 帖/30 评、禁止外链。",
+        "description": "新注册用户在信任期内使用更严格的发帖冷却、日限与外链限制，并可选择是否允许新成员开新主题、上传附件。",
+        "recommended": "推荐：7 天信任期、发帖冷却 5 分钟、评论冷却 1 分钟、每日 3 帖/30 评、禁止外链、允许开新主题、禁止上传附件。",
         "restoreDefaults": "恢复新人推荐默认值",
         "resetChanges": "已重置新人限制更改",
         "days": "新人信任期（天）",
@@ -5032,8 +5032,10 @@
         "zeroUnlimited": "0 表示不额外限制（仍受论坛全局限制约束）。",
         "forbidOutboundLinks": "禁止新人外链",
         "forbidOutboundLinksHint": "信任期内发帖/评论若含 http(s) 外链将被拒绝。推荐开启。",
-        "forbidAttachments": "禁止新人附件",
-        "forbidAttachmentsHint": "信任期内禁止上传附件。默认关闭，可按站点风险开启。"
+        "allowTopicCreate": "允许新成员开新主题",
+        "allowTopicCreateHint": "关闭后，新成员（TL0）只能回复、不能开新主题；达到 TL1 自动解锁。推荐开启。",
+        "allowAttachmentUpload": "允许新成员上传附件",
+        "allowAttachmentUploadHint": "关闭后，新成员（TL0）不能上传附件；达到 TL1 自动解锁。推荐关闭。"
       },
       "maintenance": {
         "title": "维护模式",
@@ -5865,14 +5867,14 @@
         "earnable": {
           "title": "能力解锁（按档新增）",
           "baseline": {
-            "title": "勾选只对「用户组里没有该键」的用户生效",
-            "text": "已由默认用户组授予的键，勾选不会改变用户实际拿到的权限，能力来源仍记为「用户组」。要让某个键真正按等级解锁，先在「权限管理」里把它从用户组移除，再回来勾选。",
             "titleGated": "等级门控键（{keys}）由系统决定",
-            "textGated": "不看这里的勾选：TL0 不生效，TL1 及以上生效，后台无法取消。已存勾选原样保留，当前不产生额外效果。",
+            "textGated": "不看这里的勾选：TL0 不生效，TL1 及以上生效。已存勾选原样保留，当前不产生额外效果。",
             "keyBadge": "等级门控",
             "gateTitle": "等级门控：TL0 不生效，TL1 起生效，由系统决定",
             "gateAria": "{level}：{permission} 由系统门控，TL0 不生效，TL1 及以上生效，不可取消",
-            "keysSeparator": "、"
+            "keysSeparator": "、",
+            "ownerHint": "该门控由「新人设置」页的开关控制：",
+            "ownerLink": "前往新人设置"
           },
           "note": "勾选某档的权限键，只表示该档新增解锁；该档及以上各档同时获得，不需要在更高档重复勾选。",
           "count": "新增项 {checked}/{total}",
@@ -7447,7 +7449,16 @@
     "submittedForReview": "内容已提交审核，通过后会公开显示。",
     "permissionDenied": {
       "title": "没有发帖权限",
-      "description": "你的账号当前没有发布话题的权限。"
+      "description": "你的账号当前没有发布话题的权限。",
+      "newcomerTitle": "新成员暂不能开新主题",
+      "newcomerDescription": "你目前是新成员（TL0）。达到下一等级「{next}」后即可开新主题，在那之前仍可以回复他人主题。",
+      "newcomerDescriptionNoNext": "你目前是新成员（TL0），站点还没有更高的等级，暂时无法开新主题；请联系管理员。",
+      "conditionsTitle": "解锁条件",
+      "conditionMet": "已满足",
+      "conditionPending": "还差一点",
+      "progress": "{metric}：{current} / {threshold}",
+      "newUserWindow": "新人期为注册后 {days} 天，期间仍受更严格的发帖/评论冷却与每日上限限制。",
+      "profileLink": "查看我的等级进度"
     },
     "subtitle": "清晰的问题描述更容易获得有价值的回复。",
     "breadcrumbHome": "首页",

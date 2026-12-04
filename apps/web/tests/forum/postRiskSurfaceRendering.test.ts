@@ -15,6 +15,7 @@ import {
 } from 'vue'
 import { createPostRiskVerification } from '~/utils/forum/postRiskVerification'
 import { TOPIC_COMMENT_POST_RISK_KEY } from '~/composables/forum/useTopicCommentComposerDrawer'
+import { localizedTierName, resolveTopicCreateGate } from '~/composables/profile/useTrustLevel'
 import { compileSfcSource, compileVueSfc, flushPromises, mount } from '../helpers/vueSfc'
 
 /**
@@ -158,6 +159,10 @@ const SFTopicComposerPage = await compileVueSfc(composerPagePath, 'sf-topic-comp
     message: ref(''),
     capture: () => false
   }),
+  // D35：发帖页会读新人基线门；本文件只关心 post_risk，所以门控快照恒为「读不到」。
+  useNewcomerGate: () => ({ gateSnapshot: ref(null) }),
+  resolveTopicCreateGate,
+  localizedTierName,
   useForumApi: () => ({
     listCategoryGroups: async () => [],
     listTags: async () => [],
@@ -179,6 +184,8 @@ const SFTopicComposerPage = await compileVueSfc(composerPagePath, 'sf-topic-comp
   sforumDocumentPublishIssue: () => '',
   sforumPublishFailureKey: () => 'errors.unknown',
   onBeforeRouteLeave: () => undefined,
+  // D35：拒绝卡已抽成独立组件；本文件的用户有发帖权限，它永远不渲染。
+  SFTopicComposerPermissionNotice: stubComponent('SFTopicComposerPermissionNotice'),
   SFTopicComposerRightRail: stubComponent('SFTopicComposerRightRail'),
   SFTopicComposerLeftRail: stubComponent('SFTopicComposerLeftRail'),
   SFTagInput: stubComponent('SFTagInput'),

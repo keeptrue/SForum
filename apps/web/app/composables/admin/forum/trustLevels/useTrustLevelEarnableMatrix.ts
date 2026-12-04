@@ -45,10 +45,13 @@ export type TrustLevelEarnableMatrixState = {
   /** 仅在 ready 时非空；failed 时同样是 `[]`，所以禁止用长度判断「没有可勾的键」。 */
   keys: string[]
   /**
-   * 系统基线键（白名单子集）：默认安装下 TL0 不生效、TL1 起生效。
-   * 只来自后端 `baselinePermissions`，**非空才展示标注**；空 = 无可披露的基线，不是「没有基线」的断言。
+   * 系统基线键（白名单子集）：当前配置下 TL0 不生效、TL1 起生效的键。
+   * 只来自后端 `baselinePermissions`（D35 起由「新人设置」的两个开关派生），
+   * **非空才展示标注**；空 = 新成员没有基线门，此时整块基线说明都不渲染。
    */
   baselineKeys: string[]
+  /** `baselineKeys.length > 0`：基线说明与门控标注的唯一渲染开关。 */
+  hasBaselineKeys: boolean
   /** 可操作键 = 白名单 − 系统基线键。S2 没有控件，所以它不进分母也不进分子（规范 §6.2）。 */
   operableKeys: string[]
   /** 只有「白名单就绪 + 有写权限」才允许勾选。 */
@@ -105,6 +108,7 @@ export function earnableMatrixState(input: {
     failed: input.whitelist.status === 'failed',
     keys,
     baselineKeys,
+    hasBaselineKeys: baselineKeys.length > 0,
     operableKeys,
     editable: ready && input.canManage,
     rows,

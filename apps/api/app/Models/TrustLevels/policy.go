@@ -94,7 +94,51 @@ func DefaultPolicy() Policy {
 	for index, requirement := range defaults {
 		tiers = append(tiers, newDefaultTier(Level(index+1), requirement))
 	}
-	return Policy{NewUserDays: 7, Tiers: tiers}
+	return Policy{
+		NewUserDays: 7,
+		Tiers:       tiers,
+		// D35 方案 A：默认安装下新成员可以开新主题（否则 topic_count 永远为 0，
+		// 只能靠回复升级），但仍不能传附件（附件是更高成本的内容形态）。
+		NewUserAllowTopicCreate:      true,
+		NewUserAllowAttachmentUpload: false,
+	}
+}
+
+// newUserAllows 回答「该可门控键在 TL0 是否保留」。
+//
+// 未知键返回 false（= 会被扣除）：`baselineGrants` 已经声明「这个键允许被扣」，
+// 而没有任何开关为它开口，按最严读法处理。新增可门控键必须同时在这里给出开关。
+func (p Policy) newUserAllows(key string) bool {
+	switch key {
+	case "topic.create":
+		return p.NewUserAllowTopicCreate
+	case "attachment.upload":
+		return p.NewUserAllowAttachmentUpload
+	default:
+		return false
+	}
+}
+
+// GatedPermissions 返回**当前**新人基线门要扣的键（TL0 视角），顺序与
+// `baselineGrants` 一致（先 topic.create 后 attachment.upload）。
+//
+// 纯函数：不读 ctx、不读库、不看等级。等级到 TL1 起不再扣减是**调用方**的语义
+// （`Resolver.Grants` 在 rank ≥ 1 时返回 nil），本方法只表达「门开在哪几键上」。
+//
+// 结果永远是 `baselineGrants` 的子集——白名单是安全边界，开关只能缩小集合，
+// 不能扩大（`post.create` 连候选都不是）。
+//
+// 空集返回 `[]string{}` 而不是 nil：这个列表直接投影到公开读面的
+// `baselinePermissions`，null 会让前端的 `for...of` / `.length` 炸掉。
+func (p Policy) GatedPermissions() []string {
+	gated := make([]string, 0, len(baselineGrants))
+	for _, key := range baselineGrants {
+		if p.newUserAllows(key) {
+			continue
+		}
+		gated = append(gated, key)
+	}
+	return gated
 }
 
 // RestoreDefaults 把策略恢复成推荐默认，同时**保留删除墓碑**。

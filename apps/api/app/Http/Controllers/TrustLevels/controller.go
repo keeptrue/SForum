@@ -180,7 +180,7 @@ func (h *Controller) getAdmin(c fiber.Ctx) error {
 		Levels:         buildAdminLevels(policy),
 		Eligible:       nonNilStrings(registry.Keys()),
 		EarnableStates: toEarnableStates(policyEarnableKeys(policy), declaredEarnableKeys(registry), registry),
-		Baseline:       nonNilStrings(trustlevels.BaselineGrants()),
+		Baseline:       nonNilStrings(policy.GatedPermissions()),
 		Recommended:    recommendedConfig(),
 		IconChoices:    nonNilStrings(trustlevels.TierIcons()),
 		ColorChoices:   nonNilStrings(trustlevels.TierColors()),

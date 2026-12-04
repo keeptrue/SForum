@@ -12,6 +12,7 @@
  * 字段名纪律（D21）：等级相关 JSON 字段统一 `levelSlug`，禁止裸 `slug`。
  */
 
+import { useApiClient } from '~/composables/useApiClient'
 import { defaultTierColorName, normalizeTierColor } from '~/utils/profile/trustLevelColors'
 
 
@@ -166,7 +167,8 @@ export type PublicTrustLevel = {
   levelSlug: string
 }
 
-type ViewerTrustLevel = PublicTrustLevel & {
+/** 本人视角的 `viewer`：进度只对本人下发（D1 隐私边界）。 */
+export type ViewerTrustLevel = PublicTrustLevel & {
   nextLevel?: number
   bottleneck?: { metric?: string, current?: number, threshold?: number }
   /** 原始 wire 值：`{ satisfied, text: { zh, en } }[]`，解析在 `parseViewerConditions`。 */
@@ -522,6 +524,145 @@ export function parseTrustLevelCatalog(body: unknown): TrustLevelTier[] | null {
 /** 目录稳定 key：SSR 直出、客户端复用同一份 payload（`useAsyncData` 的缓存键）。 */
 export const TRUST_LEVEL_CATALOG_KEY = 'trust-levels-catalog'
 export const TRUST_LEVEL_CATALOG_PATH = '/trust-levels'
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * 新成员基线门（D35 前端部分）
+ *
+ * 后端把「新成员不能开新主题 / 不能传附件」从代码常量改成两个 option 键
+ * （`trust.new_user.allow_topic_create` / `allow_attachment_upload`），公开读面因此新增
+ * `baselinePermissions: string[]`：**当前被门控的权限键**，空数组 = 新成员没有基线门。
+ *
+ * 容错口径：字段缺失（后端未合并 / 旧实例）一律按 `[]` 处理。那会退化成「没有门控证据」，
+ * 于是 composer 显示通用拒绝文案 —— 宁可少解释一句，也不凭空断言「你是新人被门控」。
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** 公开读面里会被 TL0 基线门扣掉的那个键（与 `FORUM_PERMISSIONS.topicCreate` 同值）。 */
+export const TOPIC_CREATE_PERMISSION = 'topic.create'
+
+/** 公开读面 `baselinePermissions` → 去重、去空串的键数组；非数组/脏值一律 `[]`。 */
+export function parseBaselinePermissions(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const keys: string[] = []
+  for (const entry of raw) {
+    if (typeof entry !== 'string') continue
+    const key = entry.trim()
+    if (!key || keys.includes(key)) continue
+    keys.push(key)
+  }
+  return keys
+}
+
+/** composer 只关心「门控是否成立 + 还差什么」，所以读面收敛成这一份快照。 */
+export type NewcomerGateSnapshot = {
+  baselinePermissions: string[]
+  viewer: ViewerTrustLevel | null
+  newUserDays: number | null
+}
+
+/**
+ * `GET /trust-levels` → 门控快照。**非对象一律 `null`**：`features.trust_levels` 关闭时
+ * 该端点 404，调用方把 `null` 当「读不到」处理（通用文案），不当「没有门控」。
+ */
+export function parseNewcomerGateSnapshot(body: unknown): NewcomerGateSnapshot | null {
+  if (!body || typeof body !== 'object') return null
+  const record = body as Record<string, unknown>
+  const rawViewer = record.viewer
+  const days = Number(record.newUserDays)
+  return {
+    baselinePermissions: parseBaselinePermissions(record.baselinePermissions),
+    viewer: rawViewer && typeof rawViewer === 'object' ? rawViewer as ViewerTrustLevel : null,
+    newUserDays: Number.isFinite(days) && days >= 0 ? Math.trunc(days) : null
+  }
+}
+
+/**
+ * 发帖页的三分支裁决（纯函数）：
+ * - `allowed`：有 `topic.create`，渲染表单；
+ * - `newcomer`：缺权限 + 该键在 `baselinePermissions` 里 + `viewer.level === 0` —— 可以解释
+ *   清楚「你是新人、还差什么」；
+ * - `denied`：其余全部缺权限（含读面失败/字段缺失），退回通用文案。
+ *
+ * 只有三条同时成立才走 `newcomer`：少一条就是在编造理由（例如运营真把该键从用户组移除时，
+ * `baselinePermissions` 不含它，这里必须保持沉默）。
+ */
+export type TopicCreateGate =
+  | { kind: 'allowed' }
+  | { kind: 'denied' }
+  | {
+      kind: 'newcomer'
+      /** 下一档 rank；`null` = 阶梯里没有更高档（单档站点）。 */
+      nextLevel: number | null
+      /** 下一档展示名（走 D-N3 四层回退，缺目录时是 `TL{n}`）。 */
+      nextLevelName: string
+      /** 服务端下发的双语条件句（已解析、已剔除坏条目）。 */
+      conditions: TrustLevelCondition[]
+      /** 瓶颈指标进度；`null` = 没有可推进的指标（不渲染进度行）。 */
+      progress: TrustLevelProgress | null
+      /** 进度行指标名的 i18n 键；无进度时为 `null`。 */
+      metricLabelKey: string | null
+      /** 新人信任期天数（`trust.new_user_days`）；`null`/0 = 不额外说明。 */
+      newUserDays: number | null
+    }
+
+export function resolveTopicCreateGate(input: {
+  canCreate: boolean
+  baselinePermissions?: readonly string[] | null
+  viewer?: ViewerTrustLevel | null
+  newUserDays?: number | null
+  locale: string
+  ladder?: readonly TrustLevelTier[] | null
+  translate?: Translate
+}): TopicCreateGate {
+  if (input.canCreate) return { kind: 'allowed' }
+  const gated = (input.baselinePermissions ?? []).includes(TOPIC_CREATE_PERMISSION)
+  const viewer = input.viewer ?? null
+  const level = viewer ? Math.trunc(Number(viewer.level)) : Number.NaN
+  if (!gated || !viewer || !Number.isFinite(level) || level !== 0) return { kind: 'denied' }
+
+  const ladder = input.ladder && input.ladder.length > 0 ? input.ladder : FALLBACK_LADDER
+  const nextLevel = trustLevelNextLevel(0, trustLevelLadderMax(ladder), viewer.nextLevel)
+  const progress = trustLevelProgress(trustLevelViewerMetrics(viewer))
+  const days = Number(input.newUserDays)
+  return {
+    kind: 'newcomer',
+    nextLevel,
+    nextLevelName: nextLevel === null ? '' : ladderTierName(ladder, nextLevel, input.locale, input.translate),
+    conditions: parseViewerConditions(viewer.conditions),
+    progress,
+    metricLabelKey: progress ? `profile.trustLevel.metric.${progress.metric.key}` : null,
+    newUserDays: Number.isFinite(days) && days > 0 ? Math.trunc(days) : null
+  }
+}
+
+/** 门控快照的 `useAsyncData` 缓存键（与资料页的目录键分开：两者解析形状不同）。 */
+export const NEWCOMER_GATE_KEY = 'trust-levels-newcomer-gate'
+
+/**
+ * 发帖页门控数据。
+ *
+ * 三条不可退让的语义：
+ * 1. **失败静默**：404（`features.trust_levels` 关闭）、网络错误、坏响应都收敛成 `null`，
+ *    绝不抛到页面（SSR 不能因为一个增强解释而 500）；
+ * 2. **不白跑请求**：已有 `topic.create` 时直接返回 `null`，不请求读面；
+ * 3. **不阻塞首屏**：SSR 照常 await 这一次（与页面既有的分类/标签读面同轨），
+ *    但读不到就渲染通用文案。
+ */
+export function useNewcomerGate(enabled: () => boolean = () => true) {
+  const { request } = useApiClient()
+  const { data } = useAsyncData<NewcomerGateSnapshot | null>(
+    NEWCOMER_GATE_KEY,
+    async () => {
+      if (!enabled()) return null
+      try {
+        return parseNewcomerGateSnapshot(await request<unknown>(TRUST_LEVEL_CATALOG_PATH))
+      } catch {
+        return null
+      }
+    },
+    { default: () => null, server: true, lazy: false }
+  )
+  return { gateSnapshot: data }
+}
 
 /**
  * 资料页等级卡的数据层。

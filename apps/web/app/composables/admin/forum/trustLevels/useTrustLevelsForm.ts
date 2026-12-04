@@ -226,8 +226,11 @@ export type TrustLevelWhitelistState = {
    */
   keys: string[]
   /**
-   * 系统基线键：默认安装下由等级直接门控（TL0 不生效、TL1 起生效）的白名单子集。
-   * 后端不下发该字段时是 `[]` —— 含义是「无可披露的基线键」，**不是**「基线键为空集」的断言。
+   * 系统基线键：当前配置下由等级直接门控（TL0 不生效、TL1 起生效）的白名单子集。
+   *
+   * D35 起它来自配置而不是代码常量：后端按 `trust.new_user.allow_topic_create` /
+   * `trust.new_user.allow_attachment_upload` 两个开关算出「此刻被门控的键」，所以
+   * **空数组是正常态**（新成员没有基线门），不是缺字段。字段整个缺失时同样落成 `[]`。
    */
   baselineKeys: string[]
   /**
@@ -286,6 +289,9 @@ export function parseEligiblePermissions(raw: unknown): string[] | null {
  * 与 `parseEligiblePermissions` 的关键差别：这里**宽容**。白名单是矩阵的唯一渲染来源，
  * 形状非法必须整块失败（T22：空矩阵 = 谎）；而基线键只是**附加标注**，缺失或脏值
  * 不该让运营看不到矩阵，也不该让 UI 说出没有依据的话。
+ *
+ * D35：该字段由「新人设置」的两个开关派生，**空数组 = 新成员没有基线门**（合法配置），
+ * 所以空集不再需要「字段是否下发」的二次判断 —— 空就不渲染基线标注，不编造说明。
  */
 export function parseBaselinePermissions(raw: unknown, eligible: readonly string[]): string[] {
   if (!Array.isArray(raw)) return []

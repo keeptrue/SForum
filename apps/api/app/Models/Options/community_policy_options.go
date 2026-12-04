@@ -77,7 +77,11 @@ func communityPolicyOptionDefinitions() []optionDefinition {
 		{name: NameTrustNewUserDailyTopicLimit, public: true, managePermission: forum},
 		{name: NameTrustNewUserDailyCommentLimit, public: true, managePermission: forum},
 		{name: NameTrustNewUserForbidOutboundLinks, public: true, managePermission: forum},
+		// 已退场（D35）：保留定义只为存量值可读可写，新逻辑不读。
 		{name: NameTrustNewUserForbidAttachments, public: true, managePermission: forum},
+		// 新人基线门（D35）：公开是因为前端要解释「为什么新成员发不了附件」。
+		{name: NameTrustNewUserAllowTopicCreate, public: true, managePermission: forum},
+		{name: NameTrustNewUserAllowAttachmentUpload, public: true, managePermission: forum},
 		// 信任等级阈值策略：单键 JSON（D19）。public 是因为前端要显示「还差 N 个赞」。
 		{name: NameTrustLevels, public: true, managePermission: identity.PermissionTrustManage},
 		// 维护模式：public，前台可展示横幅/拦截写操作提示。
@@ -120,10 +124,13 @@ func communityPolicyRecommendedDefaults() map[string]string {
 		NameTrustNewUserDailyCommentLimit:                 "30",
 		NameTrustNewUserForbidOutboundLinks:               enabledOptionValue(true),
 		NameTrustNewUserForbidAttachments:                 enabledOptionValue(false),
-		NameTrustLevels:                                   trustLevelOptionDefault(),
-		NameSiteMaintenanceEnabled:                        enabledOptionValue(false),
-		NameSiteMaintenanceMessage:                        "",
-		NameForumGuestRead:                                "public",
+		// D35 方案 A：新成员可以开主题（否则无法产生 topic_count），但仍不能传附件。
+		NameTrustNewUserAllowTopicCreate:      enabledOptionValue(true),
+		NameTrustNewUserAllowAttachmentUpload: enabledOptionValue(false),
+		NameTrustLevels:                       trustLevelOptionDefault(),
+		NameSiteMaintenanceEnabled:            enabledOptionValue(false),
+		NameSiteMaintenanceMessage:            "",
+		NameForumGuestRead:                    "public",
 		// 推荐默认 = 最后活跃（active）：与公开活动索引对齐，公开列表「最新」即最新活动。
 		NameForumListDefaultSort:               "active",
 		NameForumListHotWindowDays:             "7",
@@ -168,6 +175,8 @@ func coerceCommunityPolicyOptions(coerced, defaults map[string]string) {
 		NameIdentityRegistrationBlockPostingUntilVerified,
 		NameTrustNewUserForbidOutboundLinks,
 		NameTrustNewUserForbidAttachments,
+		NameTrustNewUserAllowTopicCreate,
+		NameTrustNewUserAllowAttachmentUpload,
 		NameSiteMaintenanceEnabled,
 		NameForumTopicsAllowAuthorCloseReplies,
 		NameForumTopicsAllowAuthorDelete,
@@ -280,6 +289,8 @@ func isValidCommunityPolicyOptions(values map[string]string) bool {
 		NameIdentityRegistrationBlockPostingUntilVerified,
 		NameTrustNewUserForbidOutboundLinks,
 		NameTrustNewUserForbidAttachments,
+		NameTrustNewUserAllowTopicCreate,
+		NameTrustNewUserAllowAttachmentUpload,
 		NameSiteMaintenanceEnabled,
 		NameForumTopicsAllowAuthorCloseReplies,
 		NameForumTopicsAllowAuthorDelete,
@@ -355,6 +366,8 @@ func normalizeCommunityPolicyOption(name, value string) (string, bool) {
 		NameIdentityRegistrationBlockPostingUntilVerified,
 		NameTrustNewUserForbidOutboundLinks,
 		NameTrustNewUserForbidAttachments,
+		NameTrustNewUserAllowTopicCreate,
+		NameTrustNewUserAllowAttachmentUpload,
 		NameSiteMaintenanceEnabled,
 		NameForumTopicsAllowAuthorCloseReplies,
 		NameForumTopicsAllowAuthorDelete,
@@ -535,9 +548,25 @@ type TrustPolicy struct {
 	DailyTopicLimit        int
 	DailyCommentLimit      int
 	ForbidOutboundLinks    bool
-	ForbidAttachments      bool
+	// ForbidAttachments 已退场（D35）：附件门改由 AllowAttachmentUpload 表达。
+	//
+	// Deprecated: 产品逻辑**不得**读取本字段。它仍然按 legacy 键填充，只为让旧读者
+	// （含运营写过的脚本/插件）看到的取值与本刀之前一致；新逻辑请用
+	// AllowTopicCreate / AllowAttachmentUpload。
+	ForbidAttachments bool
+	// AllowTopicCreate / AllowAttachmentUpload 是新人基线门（D35）的两个开关：
+	// true = TL0 保留该键，false = 装载期从 TL0 的有效权限里扣除。
+	//
+	// 门控集合恒为 {topic.create, attachment.upload} 的子集：post.create 永不门控
+	// （TL0 失去回复权 → comment_count 恒 0 → 永远升不到 TL1，D34 §1 死锁）。
+	AllowTopicCreate      bool
+	AllowAttachmentUpload bool
 }
 
+// TrustPolicy 读新人阶梯与基线门开关。
+//
+// 所有字段来自**同一次** `loadMap`：两个新开关与既有六键共享一份快照，
+// 不会出现「策略读到了新值、门读到了旧值」的撕裂。
 func (s *Service) TrustPolicy(ctx context.Context) (TrustPolicy, error) {
 	values, err := s.loadMap(ctx)
 	if err != nil {
@@ -556,6 +585,8 @@ func (s *Service) TrustPolicy(ctx context.Context) (TrustPolicy, error) {
 		DailyCommentLimit:      dailyComment,
 		ForbidOutboundLinks:    isEnabledOption(values[NameTrustNewUserForbidOutboundLinks]),
 		ForbidAttachments:      isEnabledOption(values[NameTrustNewUserForbidAttachments]),
+		AllowTopicCreate:       isEnabledOption(values[NameTrustNewUserAllowTopicCreate]),
+		AllowAttachmentUpload:  isEnabledOption(values[NameTrustNewUserAllowAttachmentUpload]),
 	}, nil
 }
 

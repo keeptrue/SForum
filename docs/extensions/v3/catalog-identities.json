@@ -7045,6 +7045,16 @@
       "source": "apps/web/app/components/forum/SFTopicComposerPage.vue"
     },
     {
+      "id": "core.component.shared.sftopic_composer_permission_notice",
+      "contractVersion": "sforum.component.shared.sftopic_composer_permission_notice@1",
+      "kind": "component",
+      "owners": [
+        "public"
+      ],
+      "state": "active",
+      "source": "apps/web/app/components/forum/SFTopicComposerPermissionNotice.vue"
+    },
+    {
       "id": "core.component.shared.sftopic_composer_right_rail",
       "contractVersion": "sforum.component.shared.sftopic_composer_right_rail@1",
       "kind": "component",

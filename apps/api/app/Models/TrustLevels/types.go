@@ -16,7 +16,7 @@
 //     不落字段。插入一档只会让后面档位的 rank 顺移，不会改写它们的身份。
 //
 // TL0 固定占用 rank 0，且**不在** Policy.Tiers 里：它的语义仍由 trust.new_user_*
-// 七键 + 基线门决定，本包不为它发明可配置项。
+// 各键（含 D35 的两个 allow_* 开关）+ 基线门决定，本包不为它发明可配置项。
 package trustlevels
 
 import (
@@ -244,6 +244,16 @@ type Policy struct {
 	// （后者会让运营以为配置丢了）。软停用（Retired）与它是两回事：停用保留配置，
 	// 删除只留墓碑。
 	DeletedTierIDs []string
+	// NewUserAllowTopicCreate / NewUserAllowAttachmentUpload 是新人基线门（D35）的
+	// 两个运营开关：true = TL0 保留该键，false = 装载期从 TL0 的有效权限里扣除。
+	//
+	// 它们**不进** trust.levels JSON（DecodeConfig / EncodeConfig 都不碰这两个字段）：
+	// TL0 不在 Tiers 里，门的单一真相是 options 的 trust.new_user.allow_*。这里只是
+	// 装配层把同一份 options 快照灌进来的落脚点，让装载期扣减与公开读面共用一次读取。
+	//
+	// 零值 = 两键都扣（最严）。`DefaultPolicy()` 显式给出产品默认（主题放行、附件扣）。
+	NewUserAllowTopicCreate      bool
+	NewUserAllowAttachmentUpload bool
 }
 
 // LastRank 返回最高 active 档的 rank；没有任何 active 档时返回 TL0。

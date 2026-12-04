@@ -108,31 +108,50 @@ func (r *Resolver) WithClock(now func() time.Time) *Resolver {
 	return r
 }
 
-// Grants 返回该用户当前的信任等级与已挣得权限键。
+// Grants 返回该用户当前的信任等级、已挣得权限键与新人基线门要扣的键。
 //
 // 失败姿态（D7）：任何一步失败都返回错误，装载方据此把 Actor 标成「未解析」——
 // 已挣得集合为空、限额回落到本刀之前的语义。绝不在失败时按高等级放行。
 // 产品面关闭返回 ErrDisabled（装载方静默保持未解析，不写 warn）。
-func (r *Resolver) Grants(ctx context.Context, userID int64, kind identity.UserKind, createdAt time.Time) (int, []string, error) {
+//
+// gated 与 level/earned 来自**同一份** policy 快照：装载器拿到它就照单扣除，
+// 不再回头问一次「这个等级该扣什么」——两次读取之间运营改开关，就是同一请求里
+// 两个答案（D22 的同形）。TL1+ 返回 nil（`LevelMember` 的判据只在 `gatedPermissionsFor`
+// 一处，identity 不复制这个数值）。
+func (r *Resolver) Grants(ctx context.Context, userID int64, kind identity.UserKind, createdAt time.Time) (int, []string, []string, error) {
 	if r == nil || r.activity == nil || r.policy == nil {
-		return 0, nil, ErrDisabled
+		return 0, nil, nil, ErrDisabled
 	}
 	policy, activity, judge, err := r.inputs(ctx, userID, kind)
 	if err != nil || !judge {
-		return 0, nil, err
+		return 0, nil, nil, err
 	}
 	evaluation := r.judge(ctx, userID, activity, createdAt, policy)
 	// 运行期惰性（D24 修订）：配置里写了的键不一定现在能授予（插件可停用）。
 	// FilterGranted 只筛**已挣得集合**，不动配置本身——插件恢复后自动重新生效。
 	granted := r.EarnableRegistry(ctx).FilterGranted(policy.Earnable.Grants(evaluation.Level))
-	return int(evaluation.Level), granted, nil
+	return int(evaluation.Level), granted, gatedPermissionsFor(policy, evaluation.Level), nil
+}
+
+// gatedPermissionsFor 把「门开在哪几键」与「谁是成员」合成装载期要扣的集合。
+//
+// 等级下界留在这里（`LevelMember`），identity 不 import 本包（D18），所以「TL1 起
+// 不再扣」只有一个出处——与 `BaselineGrantsFor` 当年放在这里同一条理由。
+// TL1+ 返回 nil 而不是空切片：identity 用「gated 为空」判断「本次装载不必多读
+// allow 覆盖」，nil 让这个语义更明确（两者判据等价）。
+func gatedPermissionsFor(policy Policy, level Level) []string {
+	if level >= LevelMember {
+		return nil
+	}
+	return policy.GatedPermissions()
 }
 
 // Evaluation 是一次等级判定的完整结论。
 //
 // 它是给**本域内部消费者**（M4 的 `trust_level.changed` job、进度读面、验收脚本）用的：
-// `TrustLevelSource.Grants` 依旧只回 (level, granted, err)，一个字节没改（D18）。
-// 扩接口要动 Identity 的两个 loader 与全部 fake，收益为零。
+// `TrustLevelSource.Grants` 只回 (level, granted, gated, err)，不带规则明细——
+// 装载路径不需要 `Incomplete` / 逐条 `Errors`，为了它们扩接口要动 Identity 的
+// 两个 loader 与全部 fake，收益为零（D18 的窄接口纪律）。
 type Evaluation struct {
 	Level  Level
 	TierID string

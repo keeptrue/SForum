@@ -133,6 +133,12 @@ const UCheckboxStub = {
   emits: ['update:modelValue'],
   template: '<button type="button" role="checkbox" :aria-checked="String(modelValue)" :disabled="disabled" @click="$emit(\'update:modelValue\', !modelValue)" />'
 }
+/** 门控说明里的「新人设置」站内链接（D35）：只保留 href 语义。 */
+const NuxtLinkStub = {
+  name: 'NuxtLink',
+  props: { to: { type: [String, Object], default: '' } },
+  template: '<a :href="typeof to === \'string\' ? to : \'\'"><slot /></a>'
+}
 
 /**
  * `UModal` 桩：真实实现负责焦点陷阱与 Esc，这里只保留**本组件依赖的契约**——
@@ -175,7 +181,8 @@ const globalComponents = {
   UFormField: UFormFieldStub,
   UInput: UInputStub,
   UCheckbox: UCheckboxStub,
-  USwitch: USwitchStub
+  USwitch: USwitchStub,
+  NuxtLink: NuxtLinkStub
 }
 
 const i18n = () => ({ t, te, locale: ref('zh-CN') })
@@ -200,6 +207,7 @@ const SFAdminTrustLevelEarnableMatrix = await compileVueSfc(matrixPath, 'sf-trus
   computed,
   useI18n: i18n,
   usePermissionText: () => ({ permissionLabel }),
+  useAdminRoutes: () => ({ path: (child: string) => child }),
   activeRankOf,
   trustLevelName,
   earnableKeys,

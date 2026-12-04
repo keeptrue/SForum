@@ -20,7 +20,8 @@ const form = reactive({
   dailyTopicLimit: 3,
   dailyCommentLimit: 30,
   forbidOutboundLinks: true,
-  forbidAttachments: false
+  allowTopicCreate: true,
+  allowAttachmentUpload: false
 })
 const initial = computed(() => ({
   days: boundedInteger(map.value['trust.new_user_days']?.value, 7, 0, 365),
@@ -29,7 +30,9 @@ const initial = computed(() => ({
   dailyTopicLimit: boundedInteger(map.value['trust.new_user.daily_topic_limit']?.value, 3, 0, 10000),
   dailyCommentLimit: boundedInteger(map.value['trust.new_user.daily_comment_limit']?.value, 30, 0, 10000),
   forbidOutboundLinks: normalizeEnabledOption(map.value['trust.new_user.forbid_outbound_links']?.value, true),
-  forbidAttachments: normalizeEnabledOption(map.value['trust.new_user.forbid_attachments']?.value, false)
+  // TL0 基线门（D35）：开关语义是「允许」，默认值与后端推荐默认一致 —— 开主题允许、传附件禁止。
+  allowTopicCreate: normalizeEnabledOption(map.value['trust.new_user.allow_topic_create']?.value, true),
+  allowAttachmentUpload: normalizeEnabledOption(map.value['trust.new_user.allow_attachment_upload']?.value, false)
 }))
 const hasChanges = computed(() => JSON.stringify(form) !== JSON.stringify(initial.value))
 
@@ -57,7 +60,8 @@ async function save() {
       { name: 'trust.new_user.daily_topic_limit', value: String(form.dailyTopicLimit) },
       { name: 'trust.new_user.daily_comment_limit', value: String(form.dailyCommentLimit) },
       { name: 'trust.new_user.forbid_outbound_links', value: enabledOptionValue(form.forbidOutboundLinks) },
-      { name: 'trust.new_user.forbid_attachments', value: enabledOptionValue(form.forbidAttachments) }
+      { name: 'trust.new_user.allow_topic_create', value: enabledOptionValue(form.allowTopicCreate) },
+      { name: 'trust.new_user.allow_attachment_upload', value: enabledOptionValue(form.allowAttachmentUpload) }
     ])
   })
 }
@@ -77,7 +81,8 @@ function restoreRecommended() {
       dailyTopicLimit: 3,
       dailyCommentLimit: 30,
       forbidOutboundLinks: true,
-      forbidAttachments: false
+      allowTopicCreate: true,
+      allowAttachmentUpload: false
     })
   })
 }
@@ -131,7 +136,10 @@ function blockNonIntegerKey(event: KeyboardEvent) {
             <input v-model="form.forbidOutboundLinks" type="checkbox" class="mt-1 size-4"><span><strong class="block">{{ t('admin.settings.newcomers.forbidOutboundLinks') }}</strong><span class="mt-1 block text-xs text-muted">{{ t('admin.settings.newcomers.forbidOutboundLinksHint') }}</span></span>
           </label>
           <label class="flex cursor-pointer items-start gap-3 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm dark:border-zinc-800 dark:bg-zinc-950/60">
-            <input v-model="form.forbidAttachments" type="checkbox" class="mt-1 size-4"><span><strong class="block">{{ t('admin.settings.newcomers.forbidAttachments') }}</strong><span class="mt-1 block text-xs text-muted">{{ t('admin.settings.newcomers.forbidAttachmentsHint') }}</span></span>
+            <input v-model="form.allowTopicCreate" type="checkbox" class="mt-1 size-4"><span><strong class="block">{{ t('admin.settings.newcomers.allowTopicCreate') }}</strong><span class="mt-1 block text-xs text-muted">{{ t('admin.settings.newcomers.allowTopicCreateHint') }}</span></span>
+          </label>
+          <label class="flex cursor-pointer items-start gap-3 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm dark:border-zinc-800 dark:bg-zinc-950/60">
+            <input v-model="form.allowAttachmentUpload" type="checkbox" class="mt-1 size-4"><span><strong class="block">{{ t('admin.settings.newcomers.allowAttachmentUpload') }}</strong><span class="mt-1 block text-xs text-muted">{{ t('admin.settings.newcomers.allowAttachmentUploadHint') }}</span></span>
           </label>
         </div>
       </div>

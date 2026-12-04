@@ -92,6 +92,11 @@ const UCheckboxStub = {
   emits: ['update:modelValue'],
   template: '<button type="button" role="checkbox" :aria-checked="String(modelValue)" :disabled="disabled" @click="$emit(\'update:modelValue\', !modelValue)" />'
 }
+const NuxtLinkStub = {
+  name: 'NuxtLink',
+  props: { to: { type: [String, Object], default: '' } },
+  template: '<a :href="typeof to === \'string\' ? to : \'\'"><slot /></a>'
+}
 
 const i18n = () => ({ t, locale: ref('zh-CN') })
 
@@ -116,6 +121,8 @@ const SFAdminTrustLevelEarnableMatrix = await compileVueSfc(matrixPath, 'sf-trus
   computed,
   useI18n: i18n,
   usePermissionText: () => ({ permissionLabel }),
+  // 门控的真正开关在「新人设置」页：组件用后台路由前缀拼链接，测试里保持恒等即可。
+  useAdminRoutes: () => ({ path: (child: string) => child }),
   activeRankOf,
   trustLevelName,
   earnableKeys,
@@ -161,7 +168,8 @@ function mountMatrix(options: {
         UIcon: UIconStub,
         UAlert: UAlertStub,
         UButton: UButtonStub,
-        UCheckbox: UCheckboxStub
+        UCheckbox: UCheckboxStub,
+        NuxtLink: NuxtLinkStub
       }
     }
   })
@@ -215,14 +223,16 @@ describe('earnable matrix rendering', () => {
     expect(box.attributes('aria-describedby')).toBe('sf-trust-earnable-note')
   })
 
-  test('states the default-install no-op up front, without inventing a key count', () => {
-    // 规范 §3.3：默认安装下这 7 个键已在默认用户组里，勾选是空操作。
-    // 不讲这条，等于告诉运营「勾了 TL2 就能让 TL2 用户发帖」——那是假话。
-    const baseline = mountMatrix().find('[data-sf-earnable-baseline]')
+  test('explains the gate up front only when the config actually gates keys', () => {
+    // D35：`baselinePermissions` 来自「新人设置」的两个开关，空数组是正常态（没有基线门）。
+    // 没有门控键时**整块说明都不渲染**：空容器 + 空标题比不解释更糟。
+    const ungated = mountMatrix()
+    expect(ungated.find('[data-sf-earnable-baseline]').exists()).toBe(false)
+
+    const baseline = mountMatrix({ whitelist: ready(WHITELIST, ['topic.create', 'attachment.upload']) })
+      .find('[data-sf-earnable-baseline]')
     expect(baseline.exists()).toBe(true)
-    // 兜底文案只断言单键机制，不再断言「人人都有」（designer 规范 §3.2）。
-    expect(baseline.text()).toContain(t('admin.forum.trustLevels.earnable.baseline.title'))
-    expect(baseline.text()).toContain(t('admin.forum.trustLevels.earnable.baseline.text'))
+    expect(baseline.text()).toContain(t('admin.forum.trustLevels.earnable.baseline.titleGated', { keys: '发布主题、上传附件' }))
     expect(baseline.text()).not.toContain('所有人都有')
     // 白名单由 API 下发，写死数字就是第二份副本（T22）。
     expect(baseline.text()).not.toMatch(/7 个键|七个键|seven keys/)
@@ -231,13 +241,13 @@ describe('earnable matrix rendering', () => {
     expect(baseline.classes()).not.toContain('u-alert-stub')
   })
 
-  test('keeps the baseline note in loading and failed states, where the mechanism note is gone', () => {
+  test('renders no baseline block while the read is loading or failed (no data, no claim)', () => {
     for (const whitelist of [
       loading(),
       { status: 'failed' as const, keys: [], baselineKeys: [], error: 'forbidden' }
     ]) {
       const wrapper = mountMatrix({ whitelist })
-      expect(wrapper.find('[data-sf-earnable-baseline]').exists()).toBe(true)
+      expect(wrapper.find('[data-sf-earnable-baseline]').exists()).toBe(false)
       expect(wrapper.find('#sf-trust-earnable-note').exists()).toBe(false)
     }
   })
@@ -393,11 +403,25 @@ describe('system baseline gate markers (D34 / Z3-b″)', () => {
     const baseline = wrapper.find('[data-sf-earnable-baseline]').text()
     expect(baseline).toContain('等级门控键（发布主题、上传附件）由系统决定')
     expect(baseline).toContain('TL1 及以上生效')
-    expect(baseline).toContain('后台无法取消')
+    // 门控已可配置（D35）：旧口径「后台无法取消」现在是假话，必须消失。
+    expect(baseline).not.toContain('后台无法取消')
     // 旧口径两句都必须消失：它们在 TL0 上为假（§3.2 / §3.3）。
     expect(baseline).not.toContain('所有人都有')
     expect(baseline).not.toContain('默认空集')
     expect(wrapper.find('[data-sf-earnable-empty]').text()).toContain('TL0 不生效，TL1 及以上生效')
+  })
+
+  test('points at the newcomers settings page, the only place these gates can be changed', () => {
+    const wrapper = mountMatrix({ whitelist: ready(WHITELIST, GATED) })
+    const owner = wrapper.find('[data-sf-earnable-gate-owner]')
+    expect(owner.exists()).toBe(true)
+    expect(owner.text()).toContain(t('admin.forum.trustLevels.earnable.baseline.ownerHint'))
+    const link = wrapper.find('[data-sf-earnable-gate-owner-link]')
+    expect(link.text()).toBe(t('admin.forum.trustLevels.earnable.baseline.ownerLink'))
+    // 站内链接：后台设置页的新人 tab（前缀由 `useAdminRoutes` 提供，不在组件里写死）。
+    expect(link.attributes('href')).toBe('/settings?tab=newcomers')
+    // 没有门控键时不给一个指向不存在开关的入口。
+    expect(mountMatrix().find('[data-sf-earnable-gate-owner]').exists()).toBe(false)
   })
 
   test('red state: with the field missing there are zero markers and the 2 keys revert to checkboxes', () => {
@@ -406,9 +430,8 @@ describe('system baseline gate markers (D34 / Z3-b″)', () => {
     expect(wrapper.findAll('[data-sf-earnable-gate-badge]')).toHaveLength(0)
     // 7 个键全部退回勾选框：字段掉了，UI 会少一句本该在的披露，这个测试必须红。
     expect(wrapper.findAll('[role="checkbox"]')).toHaveLength(activeTierCount(recommendedTrustLevelsForm().tiers) * 7)
-    const baseline = wrapper.find('[data-sf-earnable-baseline]').text()
-    expect(baseline).toContain(t('admin.forum.trustLevels.earnable.baseline.title'))
-    expect(baseline).not.toContain('等级门控')
+    // 空配置 = 没有基线门：整块说明不渲染，也不留空容器。
+    expect(wrapper.find('[data-sf-earnable-baseline]').exists()).toBe(false)
   })
 
   test('excludes gate keys from the operable-count denominator: 5 × active tiers', () => {
@@ -426,8 +449,8 @@ describe('earnable matrix failure state (T22)', () => {
     const wrapper = mountMatrix({ whitelist: failed })
     expect(wrapper.find('[data-sf-earnable-error]').exists()).toBe(true)
     expect(wrapper.find('[data-sf-earnable-locked]').exists()).toBe(true)
-    // 保留项：基线说明不依赖白名单，失败态照常渲染（规范 §5.1）。
-    expect(wrapper.find('[data-sf-earnable-baseline]').exists()).toBe(true)
+    // D35：基线说明依赖 `baselinePermissions`（配置驱动），失败态没有数据 → 不渲染、不做断言。
+    expect(wrapper.find('[data-sf-earnable-baseline]').exists()).toBe(false)
     // 空矩阵 = 谎：失败态一个格子都不许出现。
     expect(wrapper.find('.sf-trust-earnable__columns').exists()).toBe(false)
     expect(wrapper.find('.sf-trust-earnable__cells').exists()).toBe(false)
@@ -577,6 +600,20 @@ describe('earnable matrix derived state', () => {
     expect(failedState).toMatchObject({ ready: false, failed: true, keys: [], editable: false, orphans: [] })
     // 但已存键仍要计数：失败态不画矩阵，可这份表单还是会被保存。
     expect(failedState.checkedCount).toBe(1)
+  })
+
+  test('exposes hasBaselineKeys so the view never draws an empty gate area', () => {
+    // 配置驱动（D35）：空 = 新成员没有基线门，是正常态，不是「读不到」。
+    expect(stateFor(WHITELIST).hasBaselineKeys).toBe(false)
+    expect(stateFor(WHITELIST, recommendedTrustLevelsForm(), ['topic.create']).hasBaselineKeys).toBe(true)
+    // 加载/失败态没有基线数据：同样 false，且不能冒充「没有门控」的断言。
+    for (const whitelist of [
+      loading(),
+      { status: 'failed' as const, keys: [], baselineKeys: [], error: 'forbidden' }
+    ]) {
+      expect(earnableMatrixState({ form: recommendedTrustLevelsForm(), whitelist, canManage: true }).hasBaselineKeys)
+        .toBe(false)
+    }
   })
 
   test('reports orphans by tier id in tier order and formats them through a label resolver', () => {

@@ -148,6 +148,8 @@ func normalizeOptionValue(name string, value string) (string, bool) {
 		NameTrustNewUserDailyCommentLimit,
 		NameTrustNewUserForbidOutboundLinks,
 		NameTrustNewUserForbidAttachments,
+		NameTrustNewUserAllowTopicCreate,
+		NameTrustNewUserAllowAttachmentUpload,
 		NameSiteMaintenanceEnabled,
 		NameSiteMaintenanceMessage,
 		NameForumGuestRead,

@@ -382,54 +382,94 @@ func TestUpdateAdminStoreFailureIsServerError(t *testing.T) {
 	}
 }
 
-// TestAdminBaselinePermissionsLiteral 钉住 Z3-b″ 的读面字段 baselinePermissions。
+// TestBaselinePermissionsFollowsNewUserSwitches 钉住 D35 的读面字段 baselinePermissions。
 //
+// 它回答的是「TL0 **现在**会被扣掉哪几个键」，由 options 的
+// trust.new_user.allow_topic_create / allow_attachment_upload 决定，不再是代码常量。
 // 三层断言：
-//  1. **字面集合相等**：两个键写死在测试里，不用 BaselineGrants() 反推自己
-//     （拿实现给自己出题等于没断言）。
-//  2. **顺序等于 BaselineGrants()**：顺序的权威在那个常量里，控制器若排序或走
-//     map 迭代会在这里红。
-//  3. **永远下发且不是 null**：省略会让人误判（earnable 的三态教训）。
-func TestAdminBaselinePermissionsLiteral(t *testing.T) {
+//  1. **字面集合相等**：每个开关组合的期望集合写死在测试里，不用 GatedPermissions()
+//     反推自己（拿实现给自己出题等于没断言）。
+//  2. **顺序稳定**：先 topic.create 后 attachment.upload（白名单顺序 = 契约观感），
+//     控制器若排序或走 map 迭代会在这里红。
+//  3. **永远下发且不是 null**：全开时必须是 `[]`，省略/`null` 会让前端炸掉。
+//
+// 公开读面与后台读面同源：两个响应必须逐字相等，否则「解释文案」与「后台标注」
+// 会各说一套。
+func TestBaselinePermissionsFollowsNewUserSwitches(t *testing.T) {
 	admin := activeActor(identity.PermissionAdminAccess)
-	app := newTestApp(t, NewController(nil, nil, nil, nil).
-		WithFeatureGate(func(context.Context) (bool, error) { return true, nil }).
-		WithPolicyReader(func(context.Context) (trustlevels.Policy, error) { return trustlevels.DefaultPolicy(), nil }).
-		WithActorLoader(func(fiber.Ctx) (identity.Actor, error) { return admin, nil }))
 
-	wantSet := []string{"attachment.upload", "topic.create"}
-
-	read := func() []string {
+	readBoth := func(t *testing.T, policy trustlevels.Policy) (adminBaseline, publicBaseline []string) {
 		t.Helper()
-		status, body := doRequest(t, app, fiber.MethodGet, "/api/v1/admin/trust-levels", "")
-		if status != fiber.StatusOK {
-			t.Fatalf("后台读 status = %d，body=%s", status, body)
+		app := newTestApp(t, NewController(nil, nil, nil, nil).
+			WithFeatureGate(func(context.Context) (bool, error) { return true, nil }).
+			WithPolicyReader(func(context.Context) (trustlevels.Policy, error) { return policy, nil }).
+			WithActorLoader(func(fiber.Ctx) (identity.Actor, error) { return admin, nil }))
+
+		for _, read := range []struct {
+			path   string
+			target *[]string
+		}{
+			{path: "/api/v1/admin/trust-levels", target: &adminBaseline},
+			{path: "/api/v1/trust-levels", target: &publicBaseline},
+		} {
+			status, body := doRequest(t, app, fiber.MethodGet, read.path, "")
+			if status != fiber.StatusOK {
+				t.Fatalf("%s status = %d，body=%s", read.path, status, body)
+			}
+			if strings.Contains(body, `"baselinePermissions":null`) {
+				t.Fatalf("%s 的 baselinePermissions 是 null（应永远下发数组）：%s", read.path, body)
+			}
+			var payload struct {
+				Data struct {
+					Baseline []string `json:"baselinePermissions"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal([]byte(body), &payload); err != nil {
+				t.Fatalf("%s 响应不是预期 JSON：%v，body=%s", read.path, err, body)
+			}
+			*read.target = payload.Data.Baseline
 		}
-		if strings.Contains(body, `"baselinePermissions":null`) {
-			t.Fatalf("baselinePermissions 是 null（应永远下发数组）：%s", body)
-		}
-		var payload struct {
-			Data struct {
-				Baseline []string `json:"baselinePermissions"`
-			} `json:"data"`
-		}
-		if err := json.Unmarshal([]byte(body), &payload); err != nil {
-			t.Fatalf("响应不是预期 JSON：%v，body=%s", err, body)
-		}
-		return payload.Data.Baseline
+		return adminBaseline, publicBaseline
 	}
 
-	got := read()
-	gotSorted := slices.Clone(got)
-	slices.Sort(gotSorted)
-	if !slices.Equal(gotSorted, wantSet) {
-		t.Fatalf("baselinePermissions 集合 = %v，期望 %v", gotSorted, wantSet)
+	defaultPolicy := trustlevels.DefaultPolicy()
+	bothOff := trustlevels.DefaultPolicy()
+	bothOff.NewUserAllowTopicCreate = false
+	bothOn := trustlevels.DefaultPolicy()
+	bothOn.NewUserAllowAttachmentUpload = true
+
+	cases := []struct {
+		name   string
+		policy trustlevels.Policy
+		want   []string
+	}{
+		// 产品默认（D35 方案 A）：新成员能开主题、不能传附件。
+		{name: "默认：主题开/附件关", policy: defaultPolicy, want: []string{"attachment.upload"}},
+		{name: "全关：两键都扣", policy: bothOff, want: []string{"topic.create", "attachment.upload"}},
+		{name: "全开：不扣任何键", policy: bothOn, want: []string{}},
 	}
-	if wantOrder := trustlevels.BaselineGrants(); !slices.Equal(got, wantOrder) {
-		t.Fatalf("baselinePermissions 顺序 = %v，期望与 BaselineGrants() 同序 %v", got, wantOrder)
-	}
-	if second := read(); !slices.Equal(second, got) {
-		t.Fatalf("两次读的顺序不一致：%v vs %v", got, second)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			adminBaseline, publicBaseline := readBoth(t, testCase.policy)
+			if !slices.Equal(adminBaseline, testCase.want) {
+				t.Fatalf("后台 baselinePermissions = %v，期望 %v", adminBaseline, testCase.want)
+			}
+			if !slices.Equal(publicBaseline, testCase.want) {
+				t.Fatalf("公开 baselinePermissions = %v，期望 %v", publicBaseline, testCase.want)
+			}
+			for _, key := range append(slices.Clone(adminBaseline), publicBaseline...) {
+				if key == "post.create" {
+					t.Fatal("post.create 进了门控集合：TL0 会失去回复权（D34 §1 死锁）")
+				}
+			}
+			// 子集断言：门控集合永远是可门控白名单的子集（安全边界）。
+			whitelist := trustlevels.BaselineGrants()
+			for _, key := range adminBaseline {
+				if !slices.Contains(whitelist, key) {
+					t.Fatalf("门控键 %q 不在白名单 %v 里（安全边界被突破）", key, whitelist)
+				}
+			}
+		})
 	}
 }
 

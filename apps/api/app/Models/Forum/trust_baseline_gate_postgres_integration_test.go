@@ -30,6 +30,17 @@ func (gateDefaultPolicy) Policy(context.Context) (trustlevels.Policy, error) {
 	return trustlevels.DefaultPolicy(), nil
 }
 
+// gatePolicyWith 在推荐默认上改几个字段，用来验证「运营关掉门之后」的行为。
+type gatePolicyWith struct {
+	mutate func(*trustlevels.Policy)
+}
+
+func (p gatePolicyWith) Policy(context.Context) (trustlevels.Policy, error) {
+	policy := trustlevels.DefaultPolicy()
+	p.mutate(&policy)
+	return policy, nil
+}
+
 // gateOptionsStore 让 options.Service 用推荐默认值（不落库）。
 type gateOptionsStore struct{}
 
@@ -48,7 +59,13 @@ func gateResolver() *trustlevels.Resolver {
 // loadGateActor 用真实 loader 装载指定用户。
 func loadGateActor(t *testing.T, fixture *trustgate.Fixture, userID int64) identity.Actor {
 	t.Helper()
-	actor, err := identity.LoadEffectiveActorTx(context.Background(), fixture.BeginTx(t), userID, gateResolver())
+	return loadGateActorWith(t, fixture, userID, gateResolver())
+}
+
+// loadGateActorWith 允许换一个策略源（N-02b 用它把 allow_topic_create 关掉）。
+func loadGateActorWith(t *testing.T, fixture *trustgate.Fixture, userID int64, resolver *trustlevels.Resolver) identity.Actor {
+	t.Helper()
+	actor, err := identity.LoadEffectiveActorTx(context.Background(), fixture.BeginTx(t), userID, resolver)
 	if err != nil {
 		t.Fatalf("LoadEffectiveActorTx: %v", err)
 	}
@@ -92,15 +109,35 @@ func TestTrustGateN01NewcomerCanStillComment(t *testing.T) {
 	}
 }
 
-// N-02：同一个人**不能开新主题**（topic.create 被减法门扣掉）。
-func TestTrustGateN02NewcomerCannotCreateTopic(t *testing.T) {
+// N-02（D35 修订）：默认安装下新成员**可以**开新主题。
+//
+// D34 的原断言是「TL0 不能开主题」，D35 把门改成运营开关并把默认置为
+// `allow_topic_create=enabled`（注册后第一帖发不出去是致命的增长问题；真正的刹车是
+// 冷却 300s / 日限 3 帖 / 禁外链）。这条测试因此反过来：**默认必须放行**，
+// 关掉开关后必须拒绝（N-02b）。两条合起来才是门的两面，只留一条等于把回归当通过。
+func TestTrustGateN02NewcomerCanCreateTopicByDefault(t *testing.T) {
 	fixture := trustgate.New(t)
 	fixture.InsertMemberUser(t, 22, "human", time.Now().Add(-1*time.Hour))
 	actor := loadGateActor(t, fixture, 22)
 
 	_, err := gateCommentService().CreateTopic(context.Background(), actor, gateTopicInput())
+	if errors.Is(err, identity.ErrPermissionDenied) {
+		t.Fatalf("N-02 失败：默认安装下 TL0 仍被拒绝开新主题（D35 默认 allow_topic_create=enabled）")
+	}
+}
+
+// N-02b（D35）：运营把 `trust.new_user.allow_topic_create` 关掉后，同一个人**不能**开主题。
+func TestTrustGateN02bNewcomerCannotCreateTopicWhenGateClosed(t *testing.T) {
+	fixture := trustgate.New(t)
+	fixture.InsertMemberUser(t, 24, "human", time.Now().Add(-1*time.Hour))
+	resolver := trustlevels.NewResolver(gateZeroActivity{}, gatePolicyWith{
+		mutate: func(policy *trustlevels.Policy) { policy.NewUserAllowTopicCreate = false },
+	})
+	actor := loadGateActorWith(t, fixture, 24, resolver)
+
+	_, err := gateCommentService().CreateTopic(context.Background(), actor, gateTopicInput())
 	if !errors.Is(err, identity.ErrPermissionDenied) {
-		t.Fatalf("N-02 失败：TL0 会员仍能开新主题（err=%v，期望 ErrPermissionDenied）", err)
+		t.Fatalf("N-02b 失败：关掉 allow_topic_create 后 TL0 仍能开新主题（err=%v，期望 ErrPermissionDenied）", err)
 	}
 }
 

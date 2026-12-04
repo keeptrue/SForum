@@ -1262,7 +1262,9 @@ SFORUM_TL_TEST_LOG=/tmp/iso.log ./scripts/verify-trust-levels-acceptance.sh
 
 **读面字段**：`GET /admin/trust-levels` 新增 `baselinePermissions`（`Http/Controllers/TrustLevels/dto.go:75`，
 字段 `Baseline`）。它与 `eligiblePermissions` 同级、语义相反：后者是「允许被等级授予的白名单」（仍 7 键），
-前者是「TL0 会被扣掉的基线键」。字面集合由 `TestAdminBaselinePermissionsLiteral` 钉住。
+前者是「TL0 会被扣掉的基线键」。**D35 起该集合由配置派生**（原「字面集合由
+`TestAdminBaselinePermissionsLiteral` 钉住」已作废，用例改名并改为断言
+「开关 → 集合」映射：`TestBaselinePermissionsFollowsNewUserSwitches`）。
 前端据此把这两列渲染成**静态门控标记**（无勾选框，不可取消），其余 5 键才是可勾选。
 
 **双 loader 一致性修复**：`Identity/actor_postgres_tx.go` 的 `LoadEffectiveActorTx` 原先只
@@ -1271,14 +1273,55 @@ SFORUM_TL_TEST_LOG=/tmp/iso.log ./scripts/verify-trust-levels-acceptance.sh
 
 **已知缺口（照实登记，别当成已修）**：
 
-1. **后台用户详情仍把被扣的键算作生效**：详情页展示角色与用户级覆盖，不反映装载期减法，
-   所以 TL0 用户详情仍显示「能发主题」而实际请求被拒。以实际请求为准。
+1. ~~**后台用户详情仍把被扣的键算作生效**~~ —— **已由 D35 关闭**（2026-12-05）：
+   `loadAdminUserAccess` 复用 `trustGateForUser`，扣除 gated 键并跳过 `overrides.Allow`。
+   见下文「D35 增量」。
 2. **L5 / L8 两条路径不合并 earned**（`postgresTxStore.LoadCurrentUserAccess` 注释自认；CLI 无
    `WithTrustLevelSource`），本刀下表现为 fail-open（TL0 多键），不是挡人。清单见
    `storage/qa/trust-levels-z3/inventory-loaders.md`。
-3. **`trust.new_user.forbid_attachments` 仍是死配置**（D20 未修）：减法门实现了它想表达的**行为**，
-   但那条 option 本身依旧无消费者。别把本刀记成 D20 的修复。
+3. ~~**`trust.new_user.forbid_attachments` 仍是死配置**~~ —— **已由 D35 退场**（2026-12-05）：
+   键位与库中值保留（标注 `Deprecated`），后台 UI 与 i18n 移除，行为由
+   `trust.new_user.allow_attachment_upload` 承接。
 4. **父→子继承缺口（residual 3）不变**：事务装载不做父→子展开，本刀只补了 `CreatedAt`。
+
+## D35 增量（2026-12-05，新人基线门可配置化）
+
+裁决：`../decisions/2026-12-05-trust-level-newcomer-gate.md`；
+计划 `../plans/2026-12-05-trust-level-newcomer-gate.md`。
+
+**机制（三句话）**：
+
+1. 门控键表 `TrustLevels/baseline_grants.go` 的 `baselineGrants` 从「门控表」降级为
+   「**可门控白名单**」（安全边界：`post.create` 连候选都不是，TL0 失去回复权会让
+   `comment_count` 恒 0，永远升不到 TL1）。
+2. 「现在扣哪几个键」的唯一派生点是 `Policy.GatedPermissions()`（`TrustLevels/policy.go`），
+   由两个新 option 键决定：`trust.new_user.allow_topic_create`（默认 **enabled**）、
+   `trust.new_user.allow_attachment_upload`（默认 **disabled**）。结果恒为白名单子集，
+   顺序固定 `topic.create` → `attachment.upload`，空集返回 `[]string{}`。
+3. `Identity.TrustLevelSource.Grants` 由 `(level, earned, err)` 收敛为
+   `(level, earned, gated, err)`，删除 `BaselineGrantsFor`：gated 与 level 来自**同一份**
+   策略快照，装载器不再拿等级回查一次（两次读取之间改开关 = 同一请求两个答案）。
+   `trustGrantState` 增 `Gated`；四条不扣（关闭 / 未解析 / bot / allow 覆盖）原样保留；
+   gated 为空时 `baselineAllowOverrides` 零额外查询。
+
+**默认值（本刀唯一行为变化）**：默认安装升级后，新成员**可以开新主题**（此前不能），
+仍不能传附件。`DefaultPolicy()`、options 推荐默认、前端 `restoreRecommended()` 三处一致；
+回到严格模式把 `allow_topic_create` 置 `disabled`，无迁移。
+
+**读面**：公开 `GET /api/v1/trust-levels` 新增 `baselinePermissions`（required，恒数组，
+默认安装是 `["attachment.upload"]`）；后台读面的同名字段改为读配置（原读常量），两面同源同值。
+前端据此把发帖页拒绝卡改成三分支（新人可解释 / 其它缺权限 / 有权限），
+并给后台等级页的基线块加了「由新人设置页控制」的站内入口。
+
+**已知缺口（本刀新增/保留）**：
+
+1. **L5 / L8 不合并 earned**（上方残留 2）不变。
+2. **父→子继承缺口**（上方残留 4）不变。
+3. **DB 集成测试需隔离库**：`TestAdminUserDetailDeductsGatedBaselinePermissions` 与
+   `TestTrustGate*` 依赖 `SFORUM_TEST_DATABASE_URL`，裸 `go test` 会 SKIP；
+   该测试的 fixture 是手写最小 schema，`permissions` / `role_permissions` 必须由测试自己补，
+   不能假设迁移种子（曾因此红过一次）。
+4. **浏览器 QA 未做**：发帖页新人卡与后台新人 tab 的窄屏几何未实测。
 
 ## Important Paths
 
@@ -1302,4 +1345,7 @@ SFORUM_TL_TEST_LOG=/tmp/iso.log ./scripts/verify-trust-levels-acceptance.sh
   `apps/web/app/composables/admin/forum/trustLevels/`（表单 / 矩阵 / 页面编排）；
   新人限制（TL0 的数值来源）仍在
   `apps/web/app/components/admin/settings/site/tabs/SFAdminSiteNewcomersTab.vue`
+- D35 门控：`apps/api/app/Models/TrustLevels/policy.go`（`GatedPermissions`）、
+  `apps/api/app/Models/Identity/trust_level_grants.go`（`trustGrantState.Gated`）、
+  `apps/web/app/components/forum/SFTopicComposerPermissionNotice.vue`
 - 权限奇偶校验：`apps/api/database/migrations/permission_seed_parity_test.go`

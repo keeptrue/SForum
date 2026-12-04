@@ -42,7 +42,7 @@ func TestEvaluateMatchesGrants(t *testing.T) {
 	if err != nil {
 		t.Fatalf("evaluate: %v", err)
 	}
-	level, _, err := resolver.Grants(context.Background(), 7, identity.UserKindHuman, createdAt)
+	level, _, _, err := resolver.Grants(context.Background(), 7, identity.UserKindHuman, createdAt)
 	if err != nil {
 		t.Fatalf("grants: %v", err)
 	}
@@ -65,7 +65,7 @@ func TestNoRulesNeverBuildsEvaluator(t *testing.T) {
 		stubPolicySource{policy: trustlevels.DefaultPolicy()}, // 默认策略没有任何 rule
 	).WithRuleEvaluators(factory.build)
 
-	if _, _, err := resolver.Grants(context.Background(), 7, identity.UserKindHuman, time.Now()); err != nil {
+	if _, _, _, err := resolver.Grants(context.Background(), 7, identity.UserKindHuman, time.Now()); err != nil {
 		t.Fatalf("grants: %v", err)
 	}
 	if _, err := resolver.Evaluate(context.Background(), 7, identity.UserKindHuman, time.Now()); err != nil {
@@ -105,7 +105,7 @@ func TestEvaluateReportsIncomplete(t *testing.T) {
 		t.Fatalf("TL2 的规则判不了 → 该档不成立 → TL1，得到 %d", evaluation.Level)
 	}
 	// Grants 路径同样给出 TL1（不回退成「未解析」）。
-	level, granted, err := resolver.Grants(context.Background(), 7, identity.UserKindHuman, time.Now().Add(-365*24*time.Hour))
+	level, granted, _, err := resolver.Grants(context.Background(), 7, identity.UserKindHuman, time.Now().Add(-365*24*time.Hour))
 	if err != nil || level != 1 {
 		t.Fatalf("Grants = (%d, %v, %v)（期望 TL1 且无错）", level, granted, err)
 	}

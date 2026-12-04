@@ -4,12 +4,20 @@ import (
 	trustlevels "github.com/keeptrue/sforum/apps/api/app/Models/TrustLevels"
 )
 
-// publicPayload 把策略投影成公开目录（active 档位定义 + 阈值 + 账龄闸）。
+// publicPayload 把策略投影成公开目录（active 档位定义 + 阈值 + 账龄闸 + 基线门）。
 //
 // TL0 是**合成**的第一条：它不在 trust.levels 里（语义由 trust.new_user_* 决定），
 // 但 UI 需要一个统一的档位列表，所以这里补一条 editable:false 的只读项。
+//
+// `baselinePermissions` 与档位列表同源（同一次 policy 快照）：它回答「TL0 现在会被
+// 扣掉哪几个键」，由 options 的 trust.new_user.allow_* 决定。默认安装下它是
+// `["attachment.upload"]`——新成员能开主题、不能传附件。
 func buildPublicPayload(policy trustlevels.Policy) publicPayload {
-	return publicPayload{Levels: buildPublicLevels(policy), NewUserDays: policy.NewUserDays}
+	return publicPayload{
+		Levels:              buildPublicLevels(policy),
+		NewUserDays:         policy.NewUserDays,
+		BaselinePermissions: nonNilStrings(policy.GatedPermissions()),
+	}
 }
 
 // buildPublicLevels 投影公开档位列表。
@@ -80,8 +88,9 @@ func toPublicLevel(rank trustlevels.Level, tier trustlevels.Tier, policy trustle
 
 // newcomerDefinition 合成 TL0 条目。
 //
-// editable:false 是硬语义，不是 UI 提示：TL0 的阈值/限额由 trust.new_user_* 七键与
-// 基线门决定，`trust.levels` 里给它留位置只会制造第二份真相。
+// editable:false 是硬语义，不是 UI 提示：TL0 的阈值/限额由 trust.new_user_* 各键
+// （含 D35 的两个 allow_* 开关）与基线门决定，`trust.levels` 里给它留位置只会制造
+// 第二份真相。
 // retired:false 同理——它不是「停用的档位」，而是「不在这份配置里的档位」。
 func newcomerDefinition() publicLevelDefinition {
 	return publicLevelDefinition{

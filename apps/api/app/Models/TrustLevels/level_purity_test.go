@@ -44,7 +44,7 @@ func TestLevelOfIsPure(t *testing.T) {
 	resolver := trustlevels.NewResolver(source, source).WithClock(func() time.Time { return fixedNow })
 
 	// 1. 对照组：计数器是活的。
-	level, _, err := resolver.Grants(context.Background(), 7, identity.UserKindHuman, createdAt)
+	level, _, _, err := resolver.Grants(context.Background(), 7, identity.UserKindHuman, createdAt)
 	if err != nil {
 		t.Fatalf("Grants 返回错误：%v", err)
 	}

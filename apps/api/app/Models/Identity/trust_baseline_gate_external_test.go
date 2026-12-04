@@ -33,6 +33,13 @@ func (disabledPolicy) Policy(context.Context) (trustlevels.Policy, error) {
 	return trustlevels.Policy{}, trustlevels.ErrDisabled
 }
 
+// fixedPolicy 返回一份给定策略：用来验证「开关改变 → 门控集合改变」的装载期效果。
+type fixedPolicy struct{ policy trustlevels.Policy }
+
+func (p fixedPolicy) Policy(context.Context) (trustlevels.Policy, error) {
+	return p.policy, nil
+}
+
 func newGateResolver(policy trustlevels.PolicySource) *trustlevels.Resolver {
 	return trustlevels.NewResolver(zeroActivity{}, policy)
 }
@@ -77,14 +84,21 @@ func TestTrustGateDualLoaderKeySetsMatch(t *testing.T) {
 	if got, want := actorKeys(txActor), actorKeys(poolActor); !slices.Equal(got, want) {
 		t.Fatalf("两条 loader 的权限键集合不一致：\n池路径 = %v\n事务路径 = %v", want, got)
 	}
-	// 门控本身：两个基线键都不在有效集里，而 post.create 仍在（TL0 仍能回帖）。
-	for _, key := range trustlevels.BaselineGrants() {
+	// 门控本身（D35 默认口径）：附件被扣、主题保留。期望集合写死在测试里，
+	// 不用 GatedPermissions() 反推自己。
+	for _, key := range []string{identity.PermissionAttachmentUpload} {
 		if poolActor.Can(key) {
 			t.Fatalf("TL0 仍持有基线键 %q（池路径）", key)
 		}
 		if txActor.Can(key) {
 			t.Fatalf("TL0 仍持有基线键 %q（事务路径）", key)
 		}
+	}
+	if !poolActor.Can(identity.PermissionTopicCreate) {
+		t.Fatal("默认开关下 TL0 丢了 topic.create：新成员永远产生不了 topic_count（D35 方案 A）")
+	}
+	if !txActor.Can(identity.PermissionTopicCreate) {
+		t.Fatal("默认开关下事务路径的 TL0 丢了 topic.create：两条 loader 出现两个答案")
 	}
 	if !poolActor.Can(identity.PermissionPostCreate) {
 		t.Fatal("TL0 丢了 post.create：新用户将无法回帖（§1 死锁）")
@@ -156,7 +170,7 @@ func TestTrustGateSkipsBots(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadActor: %v", err)
 	}
-	for _, key := range trustlevels.BaselineGrants() {
+	for _, key := range []string{identity.PermissionTopicCreate, identity.PermissionAttachmentUpload} {
 		if !actor.Can(key) {
 			t.Fatalf("bot 被扣了基线键 %q：机器人没有登录凭据，AI 回复依赖这些键", key)
 		}
@@ -170,7 +184,11 @@ func TestTrustGateHonoursAllowOverride(t *testing.T) {
 	fixture.InsertMemberUser(t, 11, "human", time.Now().Add(-1*time.Hour))
 	fixture.AllowOverride(t, 11, identity.PermissionTopicCreate)
 
-	store := identity.NewPostgresStore(fixture.Pool).WithTrustLevelSource(newGateResolver(defaultPolicy{}))
+	// 两个开关都关：topic.create 才会真的被扣，allow 例外才测得到（默认口径下
+	// 它本来就保留，断言会变成永真的摆设）。
+	strictPolicy := trustlevels.DefaultPolicy()
+	strictPolicy.NewUserAllowTopicCreate = false
+	store := identity.NewPostgresStore(fixture.Pool).WithTrustLevelSource(newGateResolver(fixedPolicy{policy: strictPolicy}))
 	actor, err := store.LoadActor(ctx, 11)
 	if err != nil {
 		t.Fatalf("LoadActor: %v", err)

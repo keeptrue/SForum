@@ -233,10 +233,10 @@ func LoadEffectiveActorTx(ctx context.Context, tx pgx.Tx, userID int64, trust Tr
 	// 注意这里**不做**父→子展开——那是这个 loader 的既有缺口（extension.manage
 	// 持有者在插件命令路径今天就被误拒），修它会改变既有授权行为，超出本刀范围。
 	// 因此跨 loader 的一致性只保证「权限键集合相等」，不保证完整有效集相等。
-	if level, granted, ok := resolveTrustGrants(ctx, userID, actor.Kind, actor.CreatedAt, trust); ok {
+	if level, granted, gated, ok := resolveTrustGrants(ctx, userID, actor.Kind, actor.CreatedAt, trust); ok {
 		actor.TrustLevel = level
 		actor.TrustLevelResolved = true
-		_, actor.Earned = applyActorTrustGrants(trust, &actor, level, granted, allowed, denied)
+		_, actor.Earned = applyActorTrustGrants(&actor, level, granted, gated, allowed, denied)
 	}
 	return actor, nil
 }

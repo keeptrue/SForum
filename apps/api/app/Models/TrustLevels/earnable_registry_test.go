@@ -114,7 +114,7 @@ func TestGrantsDropsInactiveAndUnknown(t *testing.T) {
 		}, nil
 	})
 
-	level, granted, err := resolver.Grants(context.Background(), 7, identity.UserKindHuman, time.Now().Add(-400*24*time.Hour))
+	level, granted, _, err := resolver.Grants(context.Background(), 7, identity.UserKindHuman, time.Now().Add(-400*24*time.Hour))
 	if err != nil {
 		t.Fatalf("grants: %v", err)
 	}

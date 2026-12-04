@@ -51,6 +51,11 @@ func (s trustLevelPolicySource) Policy(ctx context.Context) (trustlevels.Policy,
 	if trust.NewUserDays >= 0 {
 		policy.NewUserDays = trust.NewUserDays
 	}
+	// 新人基线门（D35）：两个开关与 trust.new_user_days 来自同一次 TrustPolicy 读取，
+	// 所以「装载期扣什么」与公开读面下发的 baselinePermissions 永远同源同值。
+	// 它们不进 trust.levels JSON（TL0 不在 tiers 里），这里必须显式覆盖。
+	policy.NewUserAllowTopicCreate = trust.AllowTopicCreate
+	policy.NewUserAllowAttachmentUpload = trust.AllowAttachmentUpload
 	return policy, nil
 }
 

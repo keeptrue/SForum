@@ -7,8 +7,10 @@ import { useForumContentLimits } from '~/composables/forum/useForumContentLimits
 import { useForumCooldownError } from '~/composables/forum/useForumCooldownError'
 import { useForumApi } from '~/composables/forum/useForumApi'
 import { usePostRiskVerification } from '~/composables/forum/usePostRiskVerification'
+import { resolveTopicCreateGate, useNewcomerGate } from '~/composables/profile/useTrustLevel'
 import SFTopicComposerRightRail from '~/components/forum/SFTopicComposerRightRail.vue'
 import SFTopicComposerLeftRail from '~/components/forum/SFTopicComposerLeftRail.vue'
+import SFTopicComposerPermissionNotice from '~/components/forum/SFTopicComposerPermissionNotice.vue'
 import SFTagInput from '~/components/forum/SFTagInput.vue'
 import SFHomeNavigation from '~/components/forum/SFHomeNavigation.vue'
 import SFCategorySelect from '~/components/forum/SFCategorySelect.vue'
@@ -97,6 +99,24 @@ useSForumSeo({
 
 // 没有发帖权限直接给出提示。
 const canCreate = computed(() => can(FORUM_PERMISSIONS.topicCreate))
+
+// 新人基线门（D35）：只有「缺 topic.create + 该键在公开读面的 baselinePermissions 里 +
+// viewer.level === 0」三条同时成立，才解释「你是新人、还差什么」；其余缺权限保持通用文案。
+// 读面 404（features.trust_levels 关闭）或任何失败都收敛成 null → 通用文案，不弹错误、不阻塞渲染。
+const { gateSnapshot } = await useNewcomerGate(() => !canCreate.value)
+const topicCreateGate = computed(() => resolveTopicCreateGate({
+  canCreate: canCreate.value,
+  baselinePermissions: gateSnapshot.value?.baselinePermissions ?? [],
+  viewer: gateSnapshot.value?.viewer ?? null,
+  newUserDays: gateSnapshot.value?.newUserDays ?? null,
+  locale: locale.value,
+  translate: t
+}))
+// 等级卡挂在公开资料页（`/u/<username>`）：门控解释指向本人页，运营不用再解释路径。
+const profileLevelPath = computed(() => {
+  const username = user.value?.username
+  return username ? localePath(`/u/${username}`) : localePath('/')
+})
 
 const { data: categoryGroups, pending: categoriesPending } = await useAsyncData(
   'composer-category-groups',
@@ -637,9 +657,20 @@ onBeforeRouteLeave(() => {
         class="sforum-home__main sforum-topic-composer__main"
         :aria-labelledby="canCreate ? 'topic-composer-title' : undefined"
       >
-        <!-- 无权限提示 -->
+        <!--
+          无权限提示（三分支）：
+          ① 新人基线门能解释清楚 → 说明「暂不能开新主题」+ 解锁条件/进度 + 本人等级卡入口；
+          ② 其它缺权限 / 读面不可用 → 通用文案；
+          ③ 有权限 → 下面的表单（`v-else` 分支）。
+        -->
         <SFCard v-if="!canCreate" class="p-8">
+          <SFTopicComposerPermissionNotice
+            v-if="topicCreateGate.kind === 'newcomer'"
+            :gate="topicCreateGate"
+            :profile-path="profileLevelPath"
+          />
           <SFEmptyState
+            v-else
             icon-label="LOCK"
             :title="t('composer.permissionDenied.title')"
             :description="t('composer.permissionDenied.description')"

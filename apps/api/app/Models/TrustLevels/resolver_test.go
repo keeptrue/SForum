@@ -61,7 +61,7 @@ func TestResolverFailClosed(t *testing.T) {
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			resolver := trustlevels.NewResolver(testCase.activity, testCase.policy)
-			level, earned, err := resolver.Grants(context.Background(), 7, identity.UserKindHuman, createdAt)
+			level, earned, _, err := resolver.Grants(context.Background(), 7, identity.UserKindHuman, createdAt)
 			if err == nil {
 				t.Fatalf("期望错误，得到 level=%d earned=%v", level, earned)
 			}
@@ -90,7 +90,7 @@ func TestResolverSkipsNonHumanAccounts(t *testing.T) {
 		stubPolicySource{policy: policy},
 	)
 	for _, kind := range []identity.UserKind{identity.UserKindBot} {
-		level, earned, err := resolver.Grants(context.Background(), 7, kind, createdAt)
+		level, earned, _, err := resolver.Grants(context.Background(), 7, kind, createdAt)
 		if err != nil {
 			t.Fatalf("bot 不应报错：%v", err)
 		}
@@ -99,7 +99,7 @@ func TestResolverSkipsNonHumanAccounts(t *testing.T) {
 		}
 	}
 	// 对照组：同样的输入，人类账号必须拿到最高等级（T10：守卫测试要先证明会误报）。
-	level, _, err := resolver.Grants(context.Background(), 7, identity.UserKindHuman, createdAt)
+	level, _, _, err := resolver.Grants(context.Background(), 7, identity.UserKindHuman, createdAt)
 	if err != nil || level != int(policy.LastRank()) {
 		t.Fatalf("人类账号 level=%d err=%v，期望最高 rank %d", level, err, policy.LastRank())
 	}
@@ -147,7 +147,7 @@ func TestResolverGrants(t *testing.T) {
 				stubActivityReader{activity: testCase.activity},
 				stubPolicySource{policy: policy},
 			).WithClock(func() time.Time { return now })
-			level, earned, err := resolver.Grants(context.Background(), 7, identity.UserKindHuman, testCase.createdAt)
+			level, earned, _, err := resolver.Grants(context.Background(), 7, identity.UserKindHuman, testCase.createdAt)
 			if err != nil {
 				t.Fatalf("Grants: %v", err)
 			}
@@ -164,11 +164,11 @@ func TestResolverGrants(t *testing.T) {
 // TestResolverNilDependenciesFailClosed 锁定「装配漏了」也不会放行。
 func TestResolverNilDependenciesFailClosed(t *testing.T) {
 	resolver := trustlevels.NewResolver(nil, nil)
-	if _, _, err := resolver.Grants(context.Background(), 1, identity.UserKindHuman, time.Now()); !errors.Is(err, trustlevels.ErrDisabled) {
+	if _, _, _, err := resolver.Grants(context.Background(), 1, identity.UserKindHuman, time.Now()); !errors.Is(err, trustlevels.ErrDisabled) {
 		t.Fatalf("空依赖应返回 ErrDisabled，得到 %v", err)
 	}
 	var nilResolver *trustlevels.Resolver
-	if _, _, err := nilResolver.Grants(context.Background(), 1, identity.UserKindHuman, time.Now()); err == nil {
+	if _, _, _, err := nilResolver.Grants(context.Background(), 1, identity.UserKindHuman, time.Now()); err == nil {
 		t.Fatal("nil resolver 必须报错")
 	}
 }

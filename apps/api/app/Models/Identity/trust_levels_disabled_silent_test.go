@@ -15,12 +15,10 @@ type silentTrustSource struct {
 	err error
 }
 
-func (s silentTrustSource) Grants(context.Context, int64, UserKind, time.Time) (int, []string, error) {
-	return 0, nil, s.err
+// Grants 恒回零值 + gated=nil：这个 fake 只验证关闭/失败时的静默姿态，不涉及减法门。
+func (s silentTrustSource) Grants(context.Context, int64, UserKind, time.Time) (int, []string, []string, error) {
+	return 0, nil, nil, s.err
 }
-
-// BaselineGrantsFor 恒空：这个 fake 只验证关闭/失败时的静默姿态，不涉及减法门。
-func (s silentTrustSource) BaselineGrantsFor(int) []string { return nil }
 
 // TestResolveTrustGrantsDisabledIsSilent 锁定 D9/F 组：关闭态必须静默。
 //
@@ -32,10 +30,10 @@ func TestResolveTrustGrantsDisabledIsSilent(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	defer slog.SetDefault(previous)
 
-	level, earned, ok := resolveTrustGrants(context.Background(), 7, UserKindHuman, time.Now(),
+	level, earned, gated, ok := resolveTrustGrants(context.Background(), 7, UserKindHuman, time.Now(),
 		silentTrustSource{err: ErrTrustLevelsDisabled})
-	if ok || level != 0 || len(earned) != 0 {
-		t.Fatalf("关闭态必须返回未解析，得到 ok=%v level=%d earned=%v", ok, level, earned)
+	if ok || level != 0 || len(earned) != 0 || len(gated) != 0 {
+		t.Fatalf("关闭态必须返回未解析，得到 ok=%v level=%d earned=%v gated=%v", ok, level, earned, gated)
 	}
 	if strings.Contains(buf.String(), "resolve trust level failed") {
 		t.Fatalf("关闭态写了 warn：%s", buf.String())
@@ -43,7 +41,7 @@ func TestResolveTrustGrantsDisabledIsSilent(t *testing.T) {
 
 	// 对照组：真实错误必须写 warn，否则上面对照组没有意义。
 	buf.Reset()
-	if _, _, ok := resolveTrustGrants(context.Background(), 7, UserKindHuman, time.Now(),
+	if _, _, _, ok := resolveTrustGrants(context.Background(), 7, UserKindHuman, time.Now(),
 		silentTrustSource{err: context.DeadlineExceeded}); ok {
 		t.Fatal("真实错误也必须返回未解析")
 	}

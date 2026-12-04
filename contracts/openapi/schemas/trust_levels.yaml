@@ -233,7 +233,7 @@ TrustLevelViewer:
 
 TrustLevelCatalog:
   type: object
-  required: [levels, newUserDays]
+  required: [levels, newUserDays, baselinePermissions]
   properties:
     levels:
       type: array
@@ -245,6 +245,21 @@ TrustLevelCatalog:
     newUserDays:
       type: integer
       description: "「最多当多久新成员」的上限闸，来自既有 trust.new_user_days。"
+    baselinePermissions:
+      type: array
+      description: |
+        TL0 **当前**会被扣掉的基线权限键（D35）。它永远是「可门控白名单」
+        `{topic.create, attachment.upload}` 的子集，由运营开关
+        `trust.new_user.allow_topic_create`（默认 `enabled`）与
+        `trust.new_user.allow_attachment_upload`（默认 `disabled`）决定：
+        默认安装下新成员能开新主题、不能传附件，所以默认是 `["attachment.upload"]`。
+
+        只表达「新人门扣什么」：`post.create` **永不出现**——TL0 失去回复权会让
+        回复计数恒为 0，永远升不到 TL1（D34 §1 死锁）。恒为数组，全开时是 `[]`，
+        绝不是 `null`。前端据此解释「为什么新成员发不了附件」，**不得**拿它展开
+        父权限或当成权限白名单。
+      items:
+        type: string
     viewer:
       "$ref": "#/TrustLevelViewer"
 

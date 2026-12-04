@@ -119,7 +119,14 @@ const (
 	NameTrustNewUserDailyTopicLimit        = "trust.new_user.daily_topic_limit"
 	NameTrustNewUserDailyCommentLimit      = "trust.new_user.daily_comment_limit"
 	NameTrustNewUserForbidOutboundLinks    = "trust.new_user.forbid_outbound_links"
-	NameTrustNewUserForbidAttachments      = "trust.new_user.forbid_attachments"
+	// NameTrustNewUserForbidAttachments 已退场（D35）：附件门改由
+	// NameTrustNewUserAllowAttachmentUpload 表达。键与取值原样保留，只为存量站点
+	// 不丢配置；新逻辑不得读取它。
+	NameTrustNewUserForbidAttachments = "trust.new_user.forbid_attachments"
+	// 新人基线门的两个运营开关（D35）：true = TL0 保留该键，false = 装载期扣除。
+	// 门控集合恒为 {topic.create, attachment.upload} 的子集（post.create 永不门控）。
+	NameTrustNewUserAllowTopicCreate      = "trust.new_user.allow_topic_create"
+	NameTrustNewUserAllowAttachmentUpload = "trust.new_user.allow_attachment_upload"
 
 	// 维护模式：开启后非管理员写操作与前台写入口被拦；管理员可绕过。
 	NameSiteMaintenanceEnabled = "site.maintenance.enabled"

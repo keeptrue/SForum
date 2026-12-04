@@ -4979,8 +4979,8 @@
       },
       "newcomers": {
         "title": "Newcomer limits",
-        "description": "Stricter cooldowns, daily caps, and outbound-link rules during a trust window after signup.",
-        "recommended": "Recommended: 7-day window, 5-minute topic cooldown, 1-minute comment cooldown, 3 topics / 30 comments per day, block outbound links.",
+        "description": "Stricter cooldowns, daily caps, and outbound-link rules during a trust window after signup, plus optional gates for newcomer topic creation and attachment uploads.",
+        "recommended": "Recommended: 7-day window, 5-minute topic cooldown, 1-minute comment cooldown, 3 topics / 30 comments per day, block outbound links, allow topic creation, block attachment uploads.",
         "restoreDefaults": "Restore newcomer defaults",
         "resetChanges": "Newcomer limit changes were reset",
         "days": "Newcomer trust window (days)",
@@ -4992,8 +4992,10 @@
         "zeroUnlimited": "0 means no extra newcomer limit (global forum limits still apply).",
         "forbidOutboundLinks": "Block outbound links for newcomers",
         "forbidOutboundLinksHint": "Reject topics/comments with http(s) links during the trust window. Recommended on.",
-        "forbidAttachments": "Block attachments for newcomers",
-        "forbidAttachmentsHint": "Disallow uploads during the trust window. Off by default; enable for higher-risk communities."
+        "allowTopicCreate": "Allow newcomers to create topics",
+        "allowTopicCreateHint": "When off, newcomers (TL0) can only reply and cannot start topics; the gate lifts at TL1. Recommended on.",
+        "allowAttachmentUpload": "Allow newcomers to upload attachments",
+        "allowAttachmentUploadHint": "When off, newcomers (TL0) cannot upload attachments; the gate lifts at TL1. Recommended off."
       },
       "maintenance": {
         "title": "Maintenance mode",
@@ -5825,14 +5827,14 @@
         "earnable": {
           "title": "Capability unlocks (added per level)",
           "baseline": {
-            "title": "Checks only affect users whose group lacks that key",
-            "text": "If the default group already grants a key, checking it changes nothing users can actually do, and the grant source stays \"group\". To make a key unlock by level, remove it from the group under Permission Management first, then come back and check it.",
             "titleGated": "Level-gated keys ({keys}) are decided by the system",
-            "textGated": "These ignore the checks here: off at TL0, on from TL1 and above, and they cannot be turned off in the admin. Existing checks are kept as-is and currently add nothing.",
+            "textGated": "These ignore the checks here: off at TL0, on from TL1 and above. Existing checks are kept as-is and currently add nothing.",
             "keyBadge": "Level-gated",
             "gateTitle": "Level-gated: off at TL0, on from TL1, set by the system",
             "gateAria": "{level}: {permission} is level-gated — off at TL0, on from TL1 and above, cannot be turned off",
-            "keysSeparator": ", "
+            "keysSeparator": ", ",
+            "ownerHint": "These gates are controlled by the switches on the newcomer settings page:",
+            "ownerLink": "Open newcomer settings"
           },
           "note": "A checked key is added at that level only. Every level above it inherits it, so higher levels do not need the same key checked again.",
           "count": "Added items {checked}/{total}",
@@ -7407,7 +7409,16 @@
     "submittedForReview": "Content submitted for review and will appear after approval.",
     "permissionDenied": {
       "title": "No permission to post",
-      "description": "Your account does not have permission to create topics."
+      "description": "Your account does not have permission to create topics.",
+      "newcomerTitle": "New members can't start topics yet",
+      "newcomerDescription": "You're a newcomer (TL0). Creating topics unlocks at the next level, {next}; until then you can still reply to existing topics.",
+      "newcomerDescriptionNoNext": "You're a newcomer (TL0) and this site has no higher level yet, so creating topics is unavailable for now. Please contact an administrator.",
+      "conditionsTitle": "What unlocks it",
+      "conditionMet": "Met",
+      "conditionPending": "Not met yet",
+      "progress": "{metric}: {current} / {threshold}",
+      "newUserWindow": "The newcomer window lasts {days} days after signup, with stricter topic/comment cooldowns and daily caps.",
+      "profileLink": "View my level progress"
     },
     "subtitle": "A clear description gets better answers.",
     "breadcrumbHome": "Home",

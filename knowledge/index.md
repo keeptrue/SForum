@@ -39,6 +39,7 @@ archives are historical evidence, not current status.
 - Trust levels:
   [N-tier plan](plans/2026-11-11-trust-levels-n-tiers.md),
   [conditional thresholds](plans/2026-11-14-trust-level-conditions.md),
+  [newcomer gate D35](decisions/2026-12-05-trust-level-newcomer-gate.md),
   [module](modules/trust-levels.md).
 
 ## Module Navigation

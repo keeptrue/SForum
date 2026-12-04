@@ -247,7 +247,7 @@ func (s *PostgresStore) applyTrustLevel(ctx context.Context, current *CurrentUse
 	if s.trustLevels == nil {
 		return nil
 	}
-	level, earned, ok := resolveTrustGrants(ctx, current.ID, current.Kind, current.CreatedAt, s.trustLevels)
+	level, earned, gated, ok := resolveTrustGrants(ctx, current.ID, current.Kind, current.CreatedAt, s.trustLevels)
 	if !ok {
 		return nil
 	}
@@ -255,8 +255,8 @@ func (s *PostgresStore) applyTrustLevel(ctx context.Context, current *CurrentUse
 	current.trustLevelResolved = true
 	// Z3-b″ 减法门：扣减与已挣得合并都在 applyCurrentUserTrustGrants 里，
 	// 与事务路径共用同一份实现。allow 覆盖只在门真的会生效时才多读一次。
-	_, current.earned = applyCurrentUserTrustGrants(s.trustLevels, current, level, earned,
-		s.baselineAllowOverrides(ctx, current.ID, level, current.Kind))
+	_, current.earned = applyCurrentUserTrustGrants(current, level, earned, gated,
+		s.baselineAllowOverrides(ctx, current.ID, gated, current.Kind))
 	return nil
 }
 
@@ -271,8 +271,8 @@ func (s *PostgresStore) applyTrustLevel(ctx context.Context, current *CurrentUse
 //
 // 失败姿态 fail-open：读不到就当作「没有 allow 覆盖」，即**不扣**。宁可 TL0 多留
 // 一个键，不可因为一次查询失败把整批新用户的发言权限挡掉（§4-bis 的失败方向）。
-func (s *PostgresStore) baselineAllowOverrides(ctx context.Context, userID int64, level int, kind UserKind) map[string]bool {
-	if !needsBaselineDeduction(s.trustLevels, level, kind) {
+func (s *PostgresStore) baselineAllowOverrides(ctx context.Context, userID int64, gated []string, kind UserKind) map[string]bool {
+	if !needsBaselineDeduction(gated, kind) {
 		return nil
 	}
 	overrides, err := s.listPermissionOverrides(ctx, userID)
@@ -319,7 +319,48 @@ func (s *PostgresStore) loadAdminUserAccess(ctx context.Context, detail *AdminUs
 	// 展开父权限子项，保证后台菜单与 API 细粒度检查对旧角色仍可用。
 	detail.Permissions = ExpandEffectivePermissions(permissions, denied)
 	detail.PermissionOverrides = overrides
+	// 后台详情必须与真实裁决一致（D35）：基线门在装载期扣键，这里不扣就会显示
+	// 「他明明能开主题」而实际 403。判据复用 trustGateForUser（同一份策略快照），
+	// 且 allow 覆盖优先——与 deductBaselineGrants 的第 4 条完全同序。
+	//
+	// gated 只在 TL0 且门真的开着时非空（TL1+ / bot / 未解析 / 关闭态都是 nil），
+	// 所以这里不需要再写一次「谁是成员」。
+	if _, gated, resolved := s.trustGateForUser(ctx, detail.ID); resolved && len(gated) > 0 {
+		detail.Permissions = withoutGatedPermissions(detail.Permissions, gated, overrides.Allow)
+	}
 	return nil
+}
+
+// withoutGatedPermissions 从生效权限里扣掉基线门键，**跳过显式 allow 覆盖**。
+//
+// 顺序保持入参（`detail.Permissions` 已排序）：后台 UI 与既有测试都按排序后的集合
+// 断言，重排只会制造无关 diff。allow 里的键即使被 gated 也保留——运营手动放开
+// 某人之后，详情页必须与 Can() 给出同一个答案。
+func withoutGatedPermissions(permissions, gated, allow []string) []string {
+	if len(permissions) == 0 || len(gated) == 0 {
+		return permissions
+	}
+	allowed := make(map[string]bool, len(allow))
+	for _, key := range allow {
+		allowed[key] = true
+	}
+	drop := make(map[string]bool, len(gated))
+	for _, key := range gated {
+		if !allowed[key] {
+			drop[key] = true
+		}
+	}
+	if len(drop) == 0 {
+		return permissions
+	}
+	kept := make([]string, 0, len(permissions))
+	for _, key := range permissions {
+		if drop[key] {
+			continue
+		}
+		kept = append(kept, key)
+	}
+	return kept
 }
 
 // loadCurrentUserAccess 是 Actor.Permissions 与 CurrentUser.Permissions 的**唯一**

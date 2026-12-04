@@ -28,6 +28,7 @@ import type {
 import { usePermissionText } from '~/composables/identity/usePermissionText'
 import { activeRankOf } from '~/composables/admin/forum/trustLevels/useTrustLevelsTiers'
 import { trustLevelName } from '~/composables/profile/useTrustLevel'
+import { useAdminRoutes } from '~/composables/admin/useAdminRoutes'
 import SFAdminTrustLevelEarnableRow from '~/components/admin/forum/trust-levels/SFAdminTrustLevelEarnableRow.vue'
 
 const props = defineProps<{
@@ -43,6 +44,7 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n()
 const { permissionLabel } = usePermissionText()
+const adminRoutes = useAdminRoutes()
 
 const state = computed(() => earnableMatrixState({
   form: props.form,
@@ -63,14 +65,17 @@ function tierLabel(tierId: string) {
 
 const orphanText = computed(() => earnableOrphanText(state.value.orphans, tierLabel))
 /**
- * 系统基线键（默认安装下 TL0 不生效、TL1 起生效）——**只来自后端**，组件零字面量。
- * 空数组 = 后端没下发（或没有可披露的基线），此时所有基线标注与相关文案都不渲染。
+ * 系统基线键（当前配置下 TL0 不生效、TL1 起生效）——**只来自后端**，组件零字面量。
+ * D35 起它由「新人设置」的两个开关派生：空数组 = 新成员没有基线门，
+ * 此时整块基线说明、门控徽标与相关文案**都不渲染**（不留空容器/空标题）。
  */
-const hasBaselineKeys = computed(() => state.value.baselineKeys.length > 0)
+const hasBaselineKeys = computed(() => state.value.hasBaselineKeys)
 const baselineKeyText = computed(() =>
   state.value.baselineKeys.map(key => keyLabel(key)).join(t('admin.forum.trustLevels.earnable.baseline.keysSeparator'))
 )
 const gateTitle = computed(() => t('admin.forum.trustLevels.earnable.baseline.gateTitle'))
+/** 门控的真正开关在「新人设置」页：本页只能只读标注，必须给出可点的站内入口。 */
+const newcomerSettingsPath = computed(() => `${adminRoutes.path('/settings')}?tab=newcomers`)
 </script>
 
 <template>
@@ -92,20 +97,24 @@ const gateTitle = computed(() => t('admin.forum.trustLevels.earnable.baseline.ga
     </div>
 
     <!--
-      ① 基线说明（前提）：无条件常驻，不依赖白名单数据，所以 loading / failed 下照常渲染。
-      字段在 → 走 gated 分支；字段不在 → 走兜底分支，只断言单键机制，不断言「人人都有」。
+      ① 基线说明（前提）：只在**确实存在门控键**时渲染。
+      D35 起 `baselinePermissions` 来自配置，空数组是正常态（新成员没有基线门）——
+      此时不留空容器、不留空标题，也不断言任何门控存在。
     -->
-    <div class="sf-trust-earnable__baseline" data-sf-earnable-baseline>
+    <div v-if="hasBaselineKeys" class="sf-trust-earnable__baseline" data-sf-earnable-baseline>
       <p class="sf-trust-earnable__baseline-title">
         <UIcon name="i-tabler-info-circle" class="sf-trust-earnable__baseline-icon" aria-hidden="true" />
-        <span>{{ hasBaselineKeys
-          ? t('admin.forum.trustLevels.earnable.baseline.titleGated', { keys: baselineKeyText })
-          : t('admin.forum.trustLevels.earnable.baseline.title') }}</span>
+        <span>{{ t('admin.forum.trustLevels.earnable.baseline.titleGated', { keys: baselineKeyText }) }}</span>
       </p>
       <p class="sf-trust-earnable__baseline-text">
-        {{ hasBaselineKeys
-          ? t('admin.forum.trustLevels.earnable.baseline.textGated', { keys: baselineKeyText })
-          : t('admin.forum.trustLevels.earnable.baseline.text') }}
+        {{ t('admin.forum.trustLevels.earnable.baseline.textGated', { keys: baselineKeyText }) }}
+      </p>
+      <!-- 门控由「新人设置」页控制：本页只读，所以必须指到真正能改的地方。 -->
+      <p class="sf-trust-earnable__baseline-owner" data-sf-earnable-gate-owner>
+        {{ t('admin.forum.trustLevels.earnable.baseline.ownerHint') }}
+        <NuxtLink :to="newcomerSettingsPath" class="sf-trust-earnable__baseline-link" data-sf-earnable-gate-owner-link>
+          {{ t('admin.forum.trustLevels.earnable.baseline.ownerLink') }}
+        </NuxtLink>
       </p>
     </div>
 
@@ -300,6 +309,20 @@ const gateTitle = computed(() => t('admin.forum.trustLevels.earnable.baseline.ga
 
 .dark .sf-trust-earnable__baseline-text {
   color: var(--color-zinc-300, #d4d4d8);
+}
+
+.sf-trust-earnable__baseline-owner {
+  margin-top: 2px;
+  color: var(--sf-fg-tertiary, var(--color-slate-500));
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.sf-trust-earnable__baseline-link {
+  color: var(--sf-accent, var(--color-primary-600));
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 /* 表头与行共用同一列模板（列数 = 白名单键数），所以天然对齐。 */

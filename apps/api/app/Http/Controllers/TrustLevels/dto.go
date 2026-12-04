@@ -18,6 +18,12 @@ type publicPayload struct {
 	Levels []publicLevelDefinition `json:"levels"`
 	// NewUserDays 是「最多当多久新成员」的上限闸，来自既有 trust.new_user_days。
 	NewUserDays int `json:"newUserDays"`
+	// BaselinePermissions 是 TL0 **当前**会被扣掉的基线键（D35）。
+	//
+	// 由 `trust.new_user.allow_topic_create` / `allow_attachment_upload` 决定，恒为
+	// {topic.create, attachment.upload} 的子集；永远下发数组（空集是 `[]`，不是 null）。
+	// 前端用它解释「为什么新成员发不了附件」——它不是权限白名单，别拿去展开父权限。
+	BaselinePermissions []string `json:"baselinePermissions"`
 	// Viewer 只在已登录且等级已解析时出现：进度只给本人（D1 隐私边界）。
 	Viewer *viewerTrustLevel `json:"viewer,omitempty"`
 }

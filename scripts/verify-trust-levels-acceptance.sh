@@ -1039,7 +1039,9 @@ fi
 
 group D '限额收编（新人限额由 level 决定，D2）'
 
-# D-1 七个 legacy option 键必须原样保留（不迁移数据、不改语义）
+# D-1 trust.new_user_* 键必须原样保留（不迁移数据、不改语义）。
+# D35：附件门改由 allow_attachment_upload 表达；forbid_attachments 保留键位但已
+# deprecated（只为存量站点不丢配置，新逻辑不读它）。两个 allow_* 是新的运营开关。
 legacy_keys=(
   trust.new_user_days
   trust.new_user.topic_cooldown_seconds
@@ -1047,7 +1049,9 @@ legacy_keys=(
   trust.new_user.daily_topic_limit
   trust.new_user.daily_comment_limit
   trust.new_user.forbid_outbound_links
-  trust.new_user.forbid_attachments
+  trust.new_user.forbid_attachments   # deprecated（D35）：保留键位，不再是门的真相
+  trust.new_user.allow_topic_create
+  trust.new_user.allow_attachment_upload
 )
 missing_keys=()
 present_keys=0
@@ -1060,9 +1064,9 @@ for k in "${legacy_keys[@]}"; do
   fi
 done
 if [[ "$present_keys" == "${#legacy_keys[@]}" ]]; then
-  pass "D-1 七个 trust.new_user_* 键全部在位（$present_keys/${#legacy_keys[@]}）"
+  pass "D-1 trust.new_user_* 键全部在位（$present_keys/${#legacy_keys[@]}；forbid_attachments 已 deprecated）"
 else
-  fail 'D-1 七个 trust.new_user_* 键全部在位' "缺：${missing_keys[*]}（D2 要求全部保留、不迁移数据）"
+  fail 'D-1 trust.new_user_* 键全部在位' "缺：${missing_keys[*]}（D2 要求全部保留、不迁移数据；D35 新增两个 allow_* 键）"
 fi
 
 # D-2 七个键的现值必须与 plan §2 记录一致（收编前后数值不得被顺手改掉）

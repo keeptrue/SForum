@@ -14,6 +14,12 @@ trustLevels:
       `level` / `levelSlug`：`like_given_count` 与 `bookmark_count` 是刻意不公开的
       计数，不得出现在任何他人视角的响应里。
 
+      `baselinePermissions` 是 TL0 **当前**会被扣掉的基线键（D35）：它由运营开关
+      `trust.new_user.allow_topic_create` / `allow_attachment_upload` 决定，恒为
+      `{topic.create, attachment.upload}` 的子集（`post.create` 永不门控）。默认
+      安装下是 `["attachment.upload"]`——新成员能开主题、不能传附件。它与后台读面的
+      同名数组同源同值，前端据此解释新人门的拒绝原因。
+
       `features.trust_levels` 关闭时本端点返回 **404**（本刀之前它不存在）。
     responses:
       '200':
