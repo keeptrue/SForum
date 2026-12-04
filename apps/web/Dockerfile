@@ -27,9 +27,12 @@ RUN ln -sfn .nuxt-build .nuxt && bun run build
 
 FROM oven/bun:1.4.4-alpine AS prod
 
-# 升级 OpenSSL 运行时库以修复 CVE-2026-45447（libcrypto3/libssl3 3.5.6-r0 存在 HIGH
-# 漏洞，Alpine 3.22 仓库已提供 3.5.7-r0 修复版本）。仅影响最终运行镜像，不引入 Node。
-RUN apk add --no-cache --upgrade 'libcrypto3>=3.5.7-r0' 'libssl3>=3.5.7-r0'
+# 运行镜像在构建时升级基础包：`oven/bun:1.4.4-alpine` 的 rootfs 落后于 Alpine 仓库
+# （曾带 libcrypto3/libssl3 3.5.6-r0 与 busybox 1.37.0-r31，均被 Trivy 判 HIGH）。
+# 用整体 upgrade 而不是逐个包钉版本：发布门的判据是「有已修版本就失败」，钉版本会
+# 在下一次 CVE 出现时再次漏掉（busybox 就是钉版本覆盖不到的例子）。
+# 仅影响最终运行镜像，不引入 Node。
+RUN apk upgrade --no-cache
 
 # H6：容器以非 root 用户运行。
 RUN addgroup -S sforum && adduser -S -G sforum sforum && \

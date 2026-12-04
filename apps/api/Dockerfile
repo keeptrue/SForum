@@ -114,7 +114,12 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -buildvcs=false \
 
 FROM alpine:3.24 AS api
 
-RUN apk add --no-cache ca-certificates && \
+# 运行镜像在构建时升级基础包：`alpine:3.24` 标签解析到的 rootfs 可能落后于
+# Alpine 仓库（实测 3.24.4 带 busybox 1.37.0-r31 / openssl 3.5.9-r0，两者都有
+# HIGH CVE），而发布门的 Trivy 扫描按「已修版本存在即失败」判定。
+# 升级只作用于最终运行镜像，构建阶段（golang 镜像）不受影响。
+RUN apk upgrade --no-cache && \
+	apk add --no-cache ca-certificates && \
 	# H6：容器以非 root 用户运行，RCE/路径穿越后权限受限。
 	addgroup -S sforum && adduser -S -G sforum sforum && \
 	mkdir -p /app/storage/app/attachments /var/lib/sforum/extensions && \
@@ -128,7 +133,8 @@ CMD ["sforum-api"]
 
 FROM alpine:3.24 AS migrate
 
-RUN apk add --no-cache ca-certificates && \
+RUN apk upgrade --no-cache && \
+	apk add --no-cache ca-certificates && \
 	addgroup -S sforum && adduser -S -G sforum sforum
 LABEL io.sforum.migrations.online-safe-check="v1"
 WORKDIR /app
