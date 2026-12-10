@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.4-alpine AS deps
+FROM oven/bun:1.4.5-alpine AS deps
 
 WORKDIR /app/apps/web
 COPY apps/web/package.json apps/web/bun.lock ./
@@ -25,7 +25,7 @@ COPY apps/web/ ./
 COPY extensions/builtin /app/extensions/builtin
 RUN ln -sfn .nuxt-build .nuxt && bun run build
 
-FROM oven/bun:1.4.4-alpine AS prod
+FROM oven/bun:1.4.5-alpine AS prod
 
 # 运行镜像在构建时升级基础包：`oven/bun:1.4.4-alpine` 的 rootfs 落后于 Alpine 仓库
 # （曾带 libcrypto3/libssl3 3.5.6-r0 与 busybox 1.37.0-r31，均被 Trivy 判 HIGH）。
