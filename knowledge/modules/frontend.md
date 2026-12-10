@@ -255,6 +255,14 @@ responsibilities.
   duplicate drawer triggers inside their mobile content headers. The shared
   navbar remains the single mobile entry point while each page continues to
   own the drawer content selected by the shared state.
+- The navbar breakpoint contract is viewport-only and never depends on the
+  session: at `<= 980px` the hamburger entry is shown and the desktop nav is
+  hidden; above it the reverse. `.navbar__desktop-nav` is also the root of
+  `SFPublicNavigationLinks`, whose own `display: flex` outranks an equally
+  specific parent rule in the production stylesheet order, so the narrow-width
+  hide lives in `.navbar__inner .navbar__desktop-nav`. The bug reproduces only
+  in a production build; `tests/browser-public-390x844.mjs` asserts computed
+  styles at 400/980/981/1440px, so run it against a build, not the dev server.
 - For authenticated users, that navbar entry point renders the current
   `SFAvatar` instead of a panel icon. `usePublicUserMenu` is the shared action
   authority for the desktop avatar dropdown and the account section prepended
