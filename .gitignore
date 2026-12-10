@@ -66,6 +66,7 @@ apps/web/.nuxt/
 apps/web/.nuxt-build/
 apps/web/.nuxt-typecheck/
 apps/web/.output/
+apps/web/.output-navbar/
 apps/web/.nitro/
 apps/web/dist/
 apps/web/coverage/
