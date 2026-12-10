@@ -774,6 +774,11 @@ Initial identity foundation is implemented.
   Only `always` is a public option, so the login island can render ALTCHA before
   the first 422; `new_device`/`privileged` stay server-driven to avoid account
   enumeration.
+- Document CSP compatibility for ALTCHA is Host-owned: `worker-src 'self' blob:`
+  permits the bundled widget's object-URL Worker without enabling `data:` or
+  remote executable sources. Extensions still cannot widen `worker-src`.
+  Browser coverage is `tests/browser-altcha-csp.mjs`; the durable rationale is
+  `decisions/2026-12-10-altcha-blob-worker-csp.md`.
 - The Host registration island
   (`apps/web/app/components/identity/SFRegisterFormPage.vue`, mounted by
   `pages/register.vue` through `SFPageOutlet page="auth.register"`)

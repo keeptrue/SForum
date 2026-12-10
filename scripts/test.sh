@@ -94,6 +94,9 @@ run_static_line() {
   # 它证明门禁本身能抓到 style-src-elem / style-src-attr / script-src-elem 三类违规，
   # 否则下面那条真实服务跑在 CI 里永远 2→SKIP，等于常绿。
   node tests/validate-document-csp.mjs --self-test
+  # ALTCHA 依赖同源 blob: Worker。真实 Chrome 夹具同时验证旧策略失败、新策略解题成功，
+  # 避免只在文档 CSP 自检里绿、却在登录人机验证时才暴露 worker-src 回归。
+  node tests/browser-altcha-csp.mjs
   # 文档 CSP 门禁真实跑：抓宿主文档被自己的 CSP 拦掉这类回归。目标默认就是 `/`。
   # 本门禁要求 **API 与 web 同时在线**：SKIP 只对应「环境没就绪」（脚本退 2，含
   # web 不在，以及 web 在但 API 不在导致策略端点不可达）。页面能开、策略端点也

@@ -582,7 +582,10 @@ func publicPageHostBaselinePolicy() []PublicFrontendPolicyDirective {
 	// 与用户贴进富文本的外链图片。CSP 在这里管的是**代码来源**，不是内容图片；
 	// 把图片来源钉成 'self' 只会让全站图片不显示，换不到任何执行边界。
 	//
-	// 脚本执行边界不随之放开：script-src 与 worker-src 仍然恰好 'self'。
+	// 脚本执行边界不随之放开：script-src 仍然恰好 'self'。worker-src 额外允许
+	// blob:，因为同源捆绑的 ALTCHA 用 URL.createObjectURL(Blob) 创建 PoW Worker；
+	// 只给 'self' 会让真实浏览器按 CSP 拒绝该 Worker，人机验证永远无法完成。
+	// 不给 data:、远程源或 'unsafe-eval'；扩展也不能自行声明这些来源。
 	//
 	// 约束：style-src 里**不得**再追加 nonce/hash。CSP3 规定同一指令只要出现 nonce
 	// 或 hash，其中的 'unsafe-inline' 就被忽略，SSR 内联样式会立刻被浏览器拦掉——
@@ -599,7 +602,7 @@ func publicPageHostBaselinePolicy() []PublicFrontendPolicyDirective {
 		{Name: "object-src", Sources: []string{"'none'"}},
 		{Name: "script-src", Sources: []string{"'self'"}},
 		{Name: "style-src", Sources: []string{"'self'", "'unsafe-inline'"}},
-		{Name: "worker-src", Sources: []string{"'self'"}},
+		{Name: "worker-src", Sources: []string{"'self'", "blob:"}},
 	}
 }
 

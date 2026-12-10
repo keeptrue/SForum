@@ -47,7 +47,7 @@ func TestPublicPagePolicyAggregatesStrictStructuredDirectives(t *testing.T) {
 		{Name: "object-src", Sources: []string{"'none'"}},
 		{Name: "script-src", Sources: []string{"'self'"}},
 		{Name: "style-src", Sources: []string{"'self'", "'unsafe-inline'"}},
-		{Name: "worker-src", Sources: []string{"'self'"}},
+		{Name: "worker-src", Sources: []string{"'self'", "blob:"}},
 	}
 	if policy.SchemaVersion != PublicFrontendPolicySchemaV1 ||
 		policy.GraphDigest != service.publicAssets.Snapshot().Digest ||
@@ -229,7 +229,7 @@ func TestPublicPagePolicyForComponentsExpandsSoftRefsAndBaseline(t *testing.T) {
 
 // 宿主基线必须是一份 Nuxt SSR 文档能满足的来源白名单：内联 style（设计 token、
 // Icon SSR、Vue :style）与内联 data:/blob: 图片放行，内容图片允许站外 https
-// （Gravatar 头像、用户贴的外链图），脚本与 Worker 仍只允许同源。
+// （Gravatar 头像、用户贴的外链图），脚本仅允许同源，Worker 额外允许同源 blob:。
 func TestPublicPageDocumentPolicyHostBaselineIsSSRSatisfiable(t *testing.T) {
 	policy := PublicFrontendPolicy{
 		SchemaVersion: PublicFrontendPolicySchemaV1,
@@ -252,22 +252,22 @@ func TestPublicPageDocumentPolicyHostBaselineIsSSRSatisfiable(t *testing.T) {
 		{Name: "object-src", Sources: []string{"'none'"}},
 		{Name: "script-src", Sources: []string{"'self'"}},
 		{Name: "style-src", Sources: []string{"'self'", "'unsafe-inline'"}},
-		{Name: "worker-src", Sources: []string{"'self'"}},
+		{Name: "worker-src", Sources: []string{"'self'", "blob:"}},
 	}
 	if !reflect.DeepEqual(document.Directives, wantDirectives) {
 		t.Fatalf("unexpected Host baseline: %#v", document.Directives)
 	}
 	wantHeader := "base-uri 'none'; connect-src 'self'; default-src 'none'; font-src 'self'; " +
 		"form-action 'self'; frame-ancestors 'none'; img-src 'self' blob: data: https:; media-src 'self'; " +
-		"object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'"
+		"object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:"
 	if document.HeaderValue != wantHeader {
 		t.Fatalf("unexpected Host baseline header:\ngot  %q\nwant %q", document.HeaderValue, wantHeader)
 	}
-	for _, name := range []string{"script-src", "worker-src"} {
-		directive := publicPagePolicyDirectiveByName(t, document.Directives, name)
-		if !reflect.DeepEqual(directive.Sources, []string{"'self'"}) {
-			t.Fatalf("%s must stay exactly 'self': %#v", name, directive)
-		}
+	if got := publicPagePolicyDirectiveByName(t, document.Directives, "script-src").Sources; !reflect.DeepEqual(got, []string{"'self'"}) {
+		t.Fatalf("script-src must stay exactly 'self': %#v", got)
+	}
+	if got := publicPagePolicyDirectiveByName(t, document.Directives, "worker-src").Sources; !reflect.DeepEqual(got, []string{"'self'", "blob:"}) {
+		t.Fatalf("worker-src must allow the Host ALTCHA blob worker: %#v", got)
 	}
 	// CSP3 下 style-src 一旦出现 nonce/hash，其中的 'unsafe-inline' 会被忽略。
 	if strings.Contains(document.HeaderValue, "'nonce-") || strings.Contains(document.HeaderValue, "'sha") {
@@ -289,6 +289,9 @@ func TestPublicPageDocumentPolicyRejectsExtensionExecutableWidening(t *testing.T
 		{name: "style unsafe-inline", csp: "style-src 'unsafe-inline'"},
 		{name: "style nonce", csp: "style-src 'nonce-abc123'"},
 		{name: "worker unsafe-inline", csp: "worker-src 'unsafe-inline'"},
+		{name: "worker blob", csp: "worker-src blob:"},
+		{name: "worker data", csp: "worker-src data:"},
+		{name: "remote worker", csp: "worker-src https://workers.example.com"},
 		{name: "remote script", csp: "script-src https://scripts.example.com"},
 		{name: "remote style", csp: "style-src https://styles.example.com"},
 		{name: "img data scheme", csp: "img-src data:"},
@@ -408,6 +411,8 @@ func TestStrictPublicPagePolicySourceCanonicalization(t *testing.T) {
 		{name: "remote script", directive: "script-src", source: "https://scripts.example.com", ok: false},
 		{name: "remote style", directive: "style-src", source: "https://styles.example.com", ok: false},
 		{name: "remote worker", directive: "worker-src", source: "https://workers.example.com", ok: false},
+		{name: "blob worker", directive: "worker-src", source: "blob:", ok: false},
+		{name: "data worker", directive: "worker-src", source: "data:", ok: false},
 		{name: "wss image", directive: "img-src", source: "wss://images.example.com", ok: false},
 	}
 	for _, test := range tests {

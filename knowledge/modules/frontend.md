@@ -400,6 +400,14 @@ responsibilities.
 - Existing authentication Page Registry IDs, Host islands, route shells, and API
   contracts remain authoritative. The shared-shell follow-up awaits manual
   desktop and mobile theme verification.
+- Public document CSP allows `worker-src 'self' blob:` for the bundled ALTCHA
+  object-URL Worker; it does not allow `data:`, remote Workers, or extension
+  widening. `tests/browser-altcha-csp.mjs` runs the installed ALTCHA bundle in
+  real Chrome and proves the old policy fails while the new one completes
+  PBKDF2 verification. Set `SFORUM_ALTCHA_LOGIN` and
+  `SFORUM_ALTCHA_PASSWORD` to exercise the real 422 → verified → 200 login
+  flow against a configured stack. See
+  `decisions/2026-12-10-altcha-blob-worker-csp.md`.
 
 ### Comment user preview
 
