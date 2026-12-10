@@ -153,6 +153,7 @@ const measure = `(() => {
     horizontalOverflow: document.documentElement.scrollWidth > innerWidth,
     scrollWidth: document.documentElement.scrollWidth,
     visibleHeaders: [...document.querySelectorAll('header')].filter(visible).length,
+    visibleNavbars: [...document.querySelectorAll('header.navbar')].filter(visible).length,
     visibleFooters: [...document.querySelectorAll('footer')].filter(visible).length,
     clippedControls: clipped.length,
     clippedSample: clipped.slice(0, 3).map(element => element.tagName + '.' + (element.className || '').toString().slice(0, 40)),
@@ -179,6 +180,26 @@ const measure = `(() => {
     l2State: (() => { const w = document.querySelector('.sf-extension-widget'); return w ? w.getAttribute('data-l2-state') : null })(),
     l2TargetChildren: (() => { const t = document.querySelector('.sf-extension-widget [data-l2-target]'); return t ? t.children.length : -1 })(),
     hydrated: !!document.querySelector('#__nuxt')?.__vue_app__,
+    // 页头断点契约（仅断言存在共享 navbar 的页面）：<=980px 只留汉堡入口，
+    // 桌面导航必须隐藏；>980px 相反。桌面导航根节点同时是子组件根，
+    // 它自己的 display:flex 与父组件的移动断点规则同优先级，谁生效取决于样式表先后，
+    // dev 与生产构建的顺序不同，所以这条契约必须对生产构建量计算样式，不能只看源码。
+    // 底部导航是 SFNavbar 的兄弟根节点，不在 header 内，按文档查。
+    navbar: (() => {
+      const navbar = document.querySelector('header.navbar')
+      if (!navbar) return null
+      const state = element => {
+        if (!element) return 'absent'
+        const box = element.getBoundingClientRect()
+        return getComputedStyle(element).display !== 'none' && box.width > 0 ? 'visible' : 'hidden'
+      }
+      return {
+        hamburger: state(navbar.querySelector('.navbar__mobile-shell-button')),
+        desktopNav: state(navbar.querySelector('.navbar__desktop-nav')),
+        bottomNav: state(document.querySelector('.sf-public-mobile-bottom-nav')),
+      }
+    })(),
+    mobile: innerWidth <= 980,
   }
 })()`
 
@@ -290,8 +311,24 @@ async function main() {
       if (measurement.clippedControls !== 0) fail(`${path}: clipped controls`, JSON.stringify(measurement.clippedSample))
       if (consoleErrors.length > 0) fail(`${path}: console errors`, JSON.stringify(consoleErrors.slice(0, 3)))
       if (expectChrome) {
-        if (measurement.visibleHeaders !== 1) fail(`${path}: expected exactly one visible header`, `got ${measurement.visibleHeaders}`)
+        // 真实内容页（例如首页）的正文里还会有自己的区块 <header>，所以页头数量
+        // 按「全局 navbar」计：恰好一个可见的 header.navbar。footer 仍按原口径。
+        const visibleNavbars = measurement.visibleNavbars
+        if (measurement.navbar && visibleNavbars !== 1) {
+          fail(`${path}: expected exactly one visible navbar`, `got ${visibleNavbars}`)
+        }
+        if (!measurement.navbar && measurement.visibleHeaders !== 1) fail(`${path}: expected exactly one visible header`, `got ${measurement.visibleHeaders}`)
         if (measurement.visibleFooters !== 1) fail(`${path}: expected exactly one visible footer`, `got ${measurement.visibleFooters}`)
+        if (measurement.navbar) {
+          const expected = measurement.mobile
+            ? { hamburger: 'visible', desktopNav: 'hidden', bottomNav: 'visible' }
+            : { hamburger: 'hidden', desktopNav: 'visible', bottomNav: 'hidden' }
+          for (const [name, want] of Object.entries(expected)) {
+            const got = measurement.navbar[name]
+            if (got === 'absent') fail(`${path}: navbar breakpoint element missing`, `${name} is absent from the navbar`)
+            else if (got !== want) fail(`${path}: navbar breakpoint contract`, `${name}=${got} want ${want} at ${measurement.innerWidth}px`)
+          }
+        }
       } else {
         if (measurement.visibleHeaders !== 0 || measurement.visibleFooters !== 0) {
           fail(`${path}: bare page must have no chrome`, `headers=${measurement.visibleHeaders} footers=${measurement.visibleFooters}`)
