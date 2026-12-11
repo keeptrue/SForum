@@ -151,7 +151,7 @@ func TestDockerBuildsProtectedBuiltinBackendsAndValidatesV3Digest(t *testing.T) 
 		t.Fatal(err)
 	}
 	text := string(body)
-	if !strings.HasPrefix(text, "FROM golang:1.26.11-alpine AS base\n") {
+	if !strings.HasPrefix(text, "FROM golang:1.26.12-alpine AS base\n") {
 		t.Fatal("Dockerfile must keep the RV-18 Go toolchain base as its first line")
 	}
 	if count := strings.Count(text, "CGO_ENABLED=0 go build -trimpath -buildvcs=false -o /usr/local/bin/sforum ./cmd/sforum"); count != 1 {
@@ -194,7 +194,7 @@ func TestDockerBuildsProtectedBuiltinBackendsAndValidatesV3Digest(t *testing.T) 
 		t.Errorf("Dockerfile copies protected builtins into %d final images, want only api", count)
 	}
 	for _, required := range []string{
-		"FROM golang:1.26.11-alpine AS migrate-build",
+		"FROM golang:1.26.12-alpine AS migrate-build",
 		"COPY --from=migrate-build /out/sforum-migrate /usr/local/bin/sforum-migrate",
 		"-o /out/sforum-api ./cmd/api",
 	} {
@@ -205,7 +205,7 @@ func TestDockerBuildsProtectedBuiltinBackendsAndValidatesV3Digest(t *testing.T) 
 	if strings.Contains(text, "AS worker") || strings.Contains(text, "sforum-worker") {
 		t.Error("Dockerfile must not retain the retired standalone worker target")
 	}
-	migrateBuild := text[strings.Index(text, "FROM golang:1.26.11-alpine AS migrate-build"):strings.Index(text, "FROM alpine:3.24 AS api")]
+	migrateBuild := text[strings.Index(text, "FROM golang:1.26.12-alpine AS migrate-build"):strings.Index(text, "FROM alpine:3.24 AS api")]
 	if strings.Contains(migrateBuild, "extensions/builtin") {
 		t.Error("migrate-build must not build or copy protected builtins")
 	}
