@@ -164,8 +164,6 @@ myBookmarks:
           application/json:
             schema:
               "$ref": "../schemas/profile.yaml#/ApiResponseProfileBookmarkPage"
-      '400':
-        "$ref": "../components/responses.yaml#/BadRequest"
       '401':
         "$ref": "../components/responses.yaml#/Unauthorized"
       '403':
