@@ -1,3 +1,4 @@
+import { forumUserProfilePath } from '~/utils/forum/forumTaxonomy'
 import { FORUM_PERMISSIONS, usePermissions } from '~/composables/identity/usePermissions'
 import { userDisplayName } from '~/utils/forum/userDisplay'
 import { useAuthSession } from '~/composables/identity/useAuthSession'
@@ -69,7 +70,7 @@ export function usePublicUserMenu() {
           key: 'profile',
           label: t('nav.myProfile'),
           icon: 'i-lucide-user',
-          to: localePath(`/u/${user.value.username}`)
+          to: localePath(forumUserProfilePath(user.value.username))
         },
         {
           key: 'profile-settings',

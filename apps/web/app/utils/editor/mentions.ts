@@ -14,7 +14,7 @@ import type { EditorState } from '@tiptap/pm/state'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { Extension } from '@tiptap/core'
-import { Suggestion } from '@tiptap/suggestion'
+import { Suggestion, findSuggestionMatch, type SuggestionMatch } from '@tiptap/suggestion'
 import { forumMentionTokens } from '~/utils/forum/forumMentions'
 
 export type SForumMentionSuggestionItem = {
@@ -37,6 +37,32 @@ export type SForumMentionOptions = {
 }
 
 export type SForumMentionRange = { from: number, to: number }
+
+/**
+ * Tiptap's default matcher only accepts a single ASCII space before `@`.
+ * Keep the trigger UI aligned with forumMentionTokens: any non-name character
+ * is a valid boundary, while letters, numbers and underscores are not.
+ */
+export function findSForumMentionMatch(config: Parameters<typeof findSuggestionMatch>[0]): SuggestionMatch | null {
+  const nodeBefore = config.$position.nodeBefore
+  if (!nodeBefore?.isText || !nodeBefore.text) {
+    return null
+  }
+  const textFrom = config.$position.pos - nodeBefore.text.length
+  const cursor = config.$position.pos - textFrom
+  const textBefore = nodeBefore.text.slice(0, Math.min(cursor, nodeBefore.text.length))
+  const match = /(?:^|[^\p{L}\p{N}_])@([\p{L}\p{N}_-]{0,64})$/u.exec(textBefore)
+  if (!match) {
+    return null
+  }
+  const token = match[1] || ''
+  const at = textBefore.lastIndexOf('@')
+  return {
+    range: { from: textFrom + at, to: textFrom + at + 1 + token.length },
+    query: token,
+    text: `@${token}`
+  }
+}
 
 const mentionSuggestionPluginKey = new PluginKey('sforumMentionSuggestion')
 const mentionDecorationPluginKey = new PluginKey<DecorationSet>('sforumMentionDecoration')
@@ -274,6 +300,7 @@ export function createSForumMentionExtensions(options: SForumMentionOptions) {
         Suggestion<SForumMentionSuggestionItem>({
           editor: this.editor,
           pluginKey: mentionSuggestionPluginKey,
+          findSuggestionMatch: findSForumMentionMatch,
           char: '@',
           allowSpaces: false,
           // 至少输入 1 个字符才请求候选，避免 @ 刚落就打一次空查询。

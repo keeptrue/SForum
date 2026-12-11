@@ -123,6 +123,11 @@ printf 'png-bytes\n' > "$MOCK_DATA/app/storage/app/attachments/2026/a.png"
 mkdir -p "$MOCK_DATA/var/lib/sforum/extensions/demo"
 printf '{"name":"demo"}\n' > "$MOCK_DATA/var/lib/sforum/extensions/demo/manifest.json"
 
+# 卷读写的工具镜像来自「正在跑的 postgres 容器」：备份时它必然存在，
+# 因此这里固定给一个 cid，让 docker run -v <卷> 这条路径可测。
+printf 'postgres-cid\n' > "$MOCK_DATA/cid/postgres"
+printf 'postgres-image-id\n' > "$MOCK_DATA/ip/postgres-cid"
+
 cat > "$MOCK_BIN/docker" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -238,20 +243,108 @@ psql_exec() {
   esac
 }
 
+# 卷读写：compose run 与 docker run 两条路径共用同一份实现，宿主机目录代表卷。
+volume_tar() {
+  local host_dir="$1"
+  local mode="$2"
+
+  case "$mode" in
+    create)
+      [ -d "$host_dir" ] || { printf 'mock: missing volume %s\n' "$host_dir" >&2; exit 95; }
+      tar -C "$host_dir" -cf - .
+      ;;
+    extract)
+      mkdir -p "$host_dir"
+      tar -C "$host_dir" -xf -
+      # 模拟「解包后卷内容被写坏」：证明恢复校验比的是大小，不只是条目名。
+      # 只在附件卷上动手（扩展卷里没有这个路径）。
+      if [ "${MOCK_TAMPER_AFTER_EXTRACT:-false}" = "true" ] && [ -d "$host_dir/2026" ]; then
+        printf 'truncated' > "$host_dir/2026/a.png"
+      fi
+      ;;
+    *) exit 95 ;;
+  esac
+}
+
 if [ "${1:-}" != "compose" ]; then
   case "${1:-}" in
     inspect)
       shift
+      format=""
       id=""
       while [ "$#" -gt 0 ]; do
         case "$1" in
-          --format) shift 2 ;;
+          --format) format="$2"; shift 2 ;;
           *) id="$1"; shift ;;
         esac
       done
       log "inspect $id"
-      cat "$MOCK_DATA/ip/$id" 2>/dev/null || true
+      case "$format" in
+        *Config.Image*) printf '%s\n' "${MOCK_CONTAINER_IMAGE:-postgres:17.11-alpine}" ;;
+        *) cat "$MOCK_DATA/ip/$id" 2>/dev/null || true ;;
+      esac
       exit 0
+      ;;
+    volume)
+      shift
+      case "${1:-}" in
+        ls)
+          shift
+          vol_key=""
+          while [ "$#" -gt 0 ]; do
+            case "$1" in
+              --filter)
+                case "${2:-}" in
+                  *com.docker.compose.volume=*) vol_key="${2##*com.docker.compose.volume=}" ;;
+                esac
+                shift 2
+                ;;
+              --format) shift 2 ;;
+              *) shift ;;
+            esac
+          done
+          log "volume ls $vol_key"
+          if [ "${MOCK_VOLUME_MISSING:-false}" != "true" ]; then
+            printf '%s\n' "${MOCK_VOLUME_PROJECT:-sforum_test}_$vol_key"
+          fi
+          exit 0
+          ;;
+        inspect)
+          [ "${MOCK_VOLUME_MISSING:-false}" = "true" ] && exit 1
+          exit 0
+          ;;
+        *) exit 89 ;;
+      esac
+      ;;
+    image)
+      shift
+      [ "${1:-}" = "inspect" ] || exit 88
+      log "image inspect ${*:2}"
+      [ "${MOCK_IMAGE_MISSING:-false}" = "true" ] && exit 1
+      exit 0
+      ;;
+    run)
+      shift
+      vol=""
+      dir=""
+      mode=""
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --rm|-i) shift ;;
+          --entrypoint) shift 2 ;;
+          -v|--volume)
+            vol="${2%%:*}"
+            dir="$(printf '%s' "$2" | cut -d: -f2)"
+            shift 2
+            ;;
+          -C) dir="$2"; shift 2 ;;
+          -cf) mode="create"; shift; [ "${1:-}" = "-" ] && shift ;;
+          -xf) mode="extract"; shift; [ "${1:-}" = "-" ] && shift ;;
+          *) shift ;;
+        esac
+      done
+      log "run volume $vol $mode $dir"
+      volume_tar "$MOCK_DATA$dir" "$mode"
       ;;
     *) exit 90 ;;
   esac
@@ -308,7 +401,22 @@ case "$command" in
       exit 6
     fi
     ;;
+  config)
+    # 卷定位只用 `compose config` 读项目名：真 compose 的 config 不构建、也不
+    # 解析 bind 源，所以它在「api 配置指向不存在的源码树」时依然成功。
+    printf 'name: %s\n' "${MOCK_COMPOSE_PROJECT:-sforum_test}"
+    ;;
+  version)
+    # 发布镜像集是否可用取决于 compose 是否支持 `!reset`（>= 2.24.4）。
+    printf '%s\n' "${MOCK_COMPOSE_VERSION:-v2.29.7}"
+    ;;
   run)
+    # 真 compose 会先解析 api 服务的 build 上下文；实例目录没有源码树时它死在
+    # lstat 上。MOCK_COMPOSE_RUN_FAIL 复现这条失败，用来证明备份把底层错误带出来。
+    if [ "${MOCK_COMPOSE_RUN_FAIL:-false}" = "true" ]; then
+      printf 'resolve : lstat %s/apps: no such file or directory\n' "$MOCK_DATA" >&2
+      exit 1
+    fi
     dir=""
     mode=""
     while [ "$#" -gt 0 ]; do
@@ -331,23 +439,7 @@ case "$command" in
         *) shift ;;
       esac
     done
-    host_dir="$MOCK_DATA$dir"
-    case "$mode" in
-      create)
-        [ -d "$host_dir" ] || { printf 'mock: missing volume %s\n' "$host_dir" >&2; exit 95; }
-        tar -C "$host_dir" -cf - .
-        ;;
-      extract)
-        mkdir -p "$host_dir"
-        tar -C "$host_dir" -xf -
-        # 模拟「解包后卷内容被写坏」：证明恢复校验比的是大小，不只是条目名。
-        # 只在附件卷上动手（扩展卷里没有这个路径）。
-        if [ "${MOCK_TAMPER_AFTER_EXTRACT:-false}" = "true" ] && [ -d "$host_dir/2026" ]; then
-          printf 'truncated' > "$host_dir/2026/a.png"
-        fi
-        ;;
-      *) exit 95 ;;
-    esac
+    volume_tar "$MOCK_DATA$dir" "$mode"
     ;;
   exec)
     [ "${1:-}" = "-T" ] && shift
@@ -478,6 +570,17 @@ grep -qx 'mac-iter=200000' "$TEMP_DIR/default-envelope" || \
   fail "default envelope MAC KDF iteration is not 200000"
 case_ok "C1 备份=单一加密归档（库+附件+扩展+清单，0600，无临时残留）"
 
+# 卷读写不经过 compose run：发布安装目录里没有源码树，compose run 会先构建 api
+# （见 C1g）。备份必须在被保护的服务配置写坏时照常工作。
+if grep -q '^argv compose .* run ' "$MOCK_LOG"; then
+  fail "backup archived volumes through compose run instead of the named volume"
+fi
+grep -q '^run volume sforum_test_attachment_uploads create /app/storage/app/attachments$' "$MOCK_LOG" || \
+  fail "backup did not read the attachment volume through a one-off container on the named volume"
+grep -q '^run volume sforum_test_extension_packages create /var/lib/sforum/extensions$' "$MOCK_LOG" || \
+  fail "backup did not read the extension volume through a one-off container on the named volume"
+case_ok "C1a 卷读写走命名卷（不经过 compose run）"
+
 # 默认闭环已经取证；其余大量状态机/篡改/轮转用例改用测试专用低迭代。
 # shellcheck disable=SC2031 # 前面的 decrypt_archive 在子 shell 里 source 生产库，父 shell 的 export 仍然生效
 export SFORUM_BACKUP_KDF_ITER=1000
@@ -502,6 +605,50 @@ grep -q '未在 --wait 窗口内就绪' "$TEMP_DIR/cold-backup.err" || \
   fail "standalone backup did not warn about the failed --wait window"
 [[ -s "$(tail -n 1 "$TEMP_DIR/cold-backup.out")" ]] || fail "standalone cold backup produced no archive"
 case_ok "C1b 独立跑备份：--wait 失败但库随后就绪 → 继续（不硬失败）"
+
+# --- C1c 发布安装：备份的 compose 文件集必须带上 compose.release.yaml --------
+# 漏了它，api 只剩 compose.yaml 的 build 段（context: .、dockerfile:
+# apps/api/Dockerfile）。发布安装目录里没有源码树，任何 compose run 都会先尝试
+# 构建，死在 dockerfile 路径解析上，容器根本没起来。
+reset_log
+(cd "$TEST_ROOT" && SFORUM_VERSION=v3.1.5 SFORUM_BACKUP_DIR="$TEMP_DIR/backups-release" \
+  ./deploy/scripts/backup-postgres.sh >/dev/null)
+grep -q '^argv compose .* -f compose.release.yaml' "$MOCK_LOG" || \
+  fail "release install did not add compose.release.yaml to the backup compose set"
+case_ok "C1c 发布安装备份带 compose.release.yaml（api 用发布镜像，不触发构建）"
+
+# 源码安装没有可解析的发布版本号：不能凭空追加发布镜像文件（它的 ${SFORUM_VERSION:?}
+# 会在插值阶段直接失败）。
+reset_log
+(cd "$TEST_ROOT" && SFORUM_BACKUP_DIR="$TEMP_DIR/backups-source" \
+  ./deploy/scripts/backup-postgres.sh >/dev/null)
+if grep -q '^argv compose .* -f compose.release.yaml' "$MOCK_LOG"; then
+  fail "source install added compose.release.yaml without a resolvable release version"
+fi
+case_ok "C1d 源码安装不追加 compose.release.yaml"
+
+# 卷名解析不出来（手工建的卷、非 compose 部署）时退回 compose run，
+# 行为与改动前一致，不能因为找不到标签就拒绝备份。
+reset_log
+(cd "$TEST_ROOT" && MOCK_VOLUME_MISSING=true SFORUM_BACKUP_DIR="$TEMP_DIR/backups-fallback" \
+  ./deploy/scripts/backup-postgres.sh >/dev/null)
+grep -q '^argv compose .* run .*--entrypoint tar' "$MOCK_LOG" || \
+  fail "volume fallback did not fall back to compose run"
+case_ok "C1e 卷名解析失败时退回 compose run"
+
+# 底层失败原因必须出现在报错里：历史故障只报「读取容器目录失败」，真正的
+# compose lstat 报错被吞掉，运维只能猜。
+reset_log
+if (cd "$TEST_ROOT" && MOCK_VOLUME_MISSING=true MOCK_COMPOSE_RUN_FAIL=true \
+  SFORUM_BACKUP_DIR="$TEMP_DIR/backups-volume-fail" \
+  ./deploy/scripts/backup-postgres.sh >/dev/null 2>"$TEMP_DIR/volume-fail.err"); then
+  fail "backup succeeded although reading the attachment volume failed"
+fi
+grep -q '读取容器目录失败：/app/storage/app/attachments' "$TEMP_DIR/volume-fail.err" || \
+  fail "volume read failure did not name the container directory"
+grep -q 'resolve : lstat' "$TEMP_DIR/volume-fail.err" || \
+  fail "volume read failure swallowed the underlying docker error"
+case_ok "C1f 卷读取失败时带出底层错误（不再只有一句「读取容器目录失败」）"
 
 # --- C2 保留策略：份数 N + 天数，消息走 stderr，末行仍是归档路径 -------------
 RETENTION_DIR="$TEMP_DIR/backups-retention"

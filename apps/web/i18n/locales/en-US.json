@@ -4933,7 +4933,7 @@
       "registration": {
         "title": "Registration and usernames",
         "description": "Control who may register and username length, charset, and reserved names. Invite/approval flows will be completed in a later iteration.",
-        "recommended": "Recommended: open registration, usernames 3–20 characters, Unicode letters and numbers.",
+        "recommended": "Recommended: open registration, usernames 2–20 characters, Unicode letters and numbers.",
         "restoreDefaults": "Restore registration defaults",
         "resetChanges": "Registration changes were reset",
         "mode": "Registration mode",

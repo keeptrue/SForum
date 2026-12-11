@@ -1,6 +1,6 @@
 module github.com/keeptrue/sforum/tools/proto
 
-go 1.26.11
+go 1.26.12
 
 tool (
 	github.com/bufbuild/buf/cmd/buf

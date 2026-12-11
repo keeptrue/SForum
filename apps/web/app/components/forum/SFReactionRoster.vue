@@ -6,6 +6,7 @@
  * 错误内联展示并可重试（弹层里弹 Toast 会遮住名单）；触发器与头像组始终可用。
  */
 import type { ForumUserSummary } from '~/utils/forum/forumTaxonomy'
+import { forumUserProfilePath } from '~/utils/forum/forumTaxonomy'
 import { useForumApi } from '~/composables/forum/useForumApi'
 import { useAuthSession } from '~/composables/identity/useAuthSession'
 import {
@@ -126,7 +127,7 @@ watch(() => props.active, (active) => {
         :class="{ 'sf-roster__item--self': item.id === selfId }"
       >
         <SFAvatar :name="displayName(item)" :avatar="item.avatar" size="xs" :alt="''" />
-        <NuxtLink :to="localePath(`/u/${item.username}`)" class="sf-roster__name">
+        <NuxtLink :to="localePath(forumUserProfilePath(item.username))" class="sf-roster__name">
           {{ displayName(item) }}
         </NuxtLink>
         <span v-if="item.id === selfId" class="sf-roster__you">{{ t('forum.reaction.you') }}</span>

@@ -16,6 +16,8 @@ profileByUsername:
           application/json:
             schema:
               "$ref": "../schemas/profile.yaml#/ApiResponsePublicProfile"
+      '400':
+        "$ref": "../components/responses.yaml#/BadRequest"
       '401':
         "$ref": "../components/responses.yaml#/Unauthorized"
       '404':
@@ -68,6 +70,8 @@ profileActivitiesByUsername:
           application/json:
             schema:
               "$ref": "../schemas/profile.yaml#/ApiResponseActivityPage"
+      '400':
+        "$ref": "../components/responses.yaml#/BadRequest"
       '401':
         "$ref": "../components/responses.yaml#/Unauthorized"
       '404':
@@ -117,6 +121,8 @@ profileBookmarksByUsername:
           application/json:
             schema:
               "$ref": "../schemas/profile.yaml#/ApiResponseProfileBookmarkPage"
+      '400':
+        "$ref": "../components/responses.yaml#/BadRequest"
       '401':
         "$ref": "../components/responses.yaml#/Unauthorized"
       '403':

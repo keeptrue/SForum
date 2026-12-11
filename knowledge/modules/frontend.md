@@ -16,6 +16,12 @@ responsibilities.
 - Same-origin API proxy retries failed `GET`/`HEAD` requests at most nine times
   after the initial attempt (500 ms apart) so an API Air reload does not drop
   immutable theme assets. Unsafe requests are never retried.
+- Public profile links use `forumUserProfilePath` so Chinese usernames are
+  URL-encoded once. Editor mention suggestions share the backend grammar
+  (Unicode letters/numbers/`_`/`-`, 64 code points, non-name prefix boundary),
+  including Chinese punctuation and newline boundaries while continuing to
+  exclude email-like and embedded-word at-signs. Decision:
+  `decisions/2026-12-11-unicode-usernames.md`.
 - Host resource delivery keeps public immutable theme bytes under
   `/_sforum/assets`; trusted admin component bytes load through the
   digest-bound `/api/v1/admin/extensions/{id}/frontend/assets/{digest}/{asset}`
@@ -255,6 +261,14 @@ responsibilities.
   duplicate drawer triggers inside their mobile content headers. The shared
   navbar remains the single mobile entry point while each page continues to
   own the drawer content selected by the shared state.
+- The navbar breakpoint contract is viewport-only and never depends on the
+  session: at `<= 980px` the hamburger entry is shown and the desktop nav is
+  hidden; above it the reverse. `.navbar__desktop-nav` is also the root of
+  `SFPublicNavigationLinks`, whose own `display: flex` outranks an equally
+  specific parent rule in the production stylesheet order, so the narrow-width
+  hide lives in `.navbar__inner .navbar__desktop-nav`. The bug reproduces only
+  in a production build; `tests/browser-public-390x844.mjs` asserts computed
+  styles at 400/980/981/1440px, so run it against a build, not the dev server.
 - For authenticated users, that navbar entry point renders the current
   `SFAvatar` instead of a panel icon. `usePublicUserMenu` is the shared action
   authority for the desktop avatar dropdown and the account section prepended
@@ -400,6 +414,14 @@ responsibilities.
 - Existing authentication Page Registry IDs, Host islands, route shells, and API
   contracts remain authoritative. The shared-shell follow-up awaits manual
   desktop and mobile theme verification.
+- Public document CSP allows `worker-src 'self' blob:` for the bundled ALTCHA
+  object-URL Worker; it does not allow `data:`, remote Workers, or extension
+  widening. `tests/browser-altcha-csp.mjs` runs the installed ALTCHA bundle in
+  real Chrome and proves the old policy fails while the new one completes
+  PBKDF2 verification. Set `SFORUM_ALTCHA_LOGIN` and
+  `SFORUM_ALTCHA_PASSWORD` to exercise the real 422 → verified → 200 login
+  flow against a configured stack. See
+  `decisions/2026-12-10-altcha-blob-worker-csp.md`.
 
 ### Comment user preview
 

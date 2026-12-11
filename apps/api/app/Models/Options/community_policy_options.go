@@ -111,7 +111,7 @@ func communityPolicyRecommendedDefaults() map[string]string {
 		NameIdentityRegistrationMode:                      "open",
 		NameIdentityRegistrationRequireEmailVerification:  enabledOptionValue(false),
 		NameIdentityRegistrationBlockPostingUntilVerified: enabledOptionValue(true),
-		NameIdentityUsernameMinLength:                     "3",
+		NameIdentityUsernameMinLength:                     "2",
 		NameIdentityUsernameMaxLength:                     "20",
 		NameIdentityUsernameCharset:                       "unicode_letters_numbers",
 		NameIdentityUsernameReserved:                      recommendedReservedNames,

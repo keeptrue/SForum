@@ -61,6 +61,10 @@ SFORUM_BACKUP_RETENTION_DAYS_DEFAULT=30
 # 备份/恢复脚本按需覆盖，所以这里的默认值在文件内没有引用点。
 # shellcheck disable=SC2034
 SFORUM_ATTACHMENT_CONTAINER_DIR_DEFAULT="/app/storage/app/attachments"
+# 两个卷在 compose.yaml 里的键名（volumes: attachment_uploads / extension_packages）。
+# 卷读写按「命名卷 + 一次性容器」进行，键名用来在 docker 里定位真实卷名。
+SFORUM_ATTACHMENT_VOLUME_KEY="attachment_uploads"
+SFORUM_EXTENSION_VOLUME_KEY="extension_packages"
 
 SFORUM_KEY_ARGS=()
 SFORUM_ATTACHMENT_CONTAINER_DIR=""
@@ -495,19 +499,92 @@ sforum_count_tar_entries() {
   printf '%s' "${count:-0}"
 }
 
-# 从卷里读内容：用同一镜像起一次性容器，不要求业务容器在跑，
-# 也不引入镜像之外的新工具。
-sforum_archive_volume() {
-  local container_dir="$1"
-  local out="$2"
+# 卷读写：优先「命名卷 + 一次性 docker run」，不经过 compose run。
+#
+# compose run 在创建容器之前必须先解析整个 api 服务配置（build 上下文、bind
+# 源）。发布安装目录里只有部署资产、没有源码树，于是任何一条相对路径都会让
+# 备份在碰到数据之前就失败，报错还落在 compose 的 lstat 上
+# （`resolve : lstat <实例目录>/apps: no such file or directory`）。
+# 备份恰恰必须在被保护的服务配置写错、容器起不来的时候还能跑，所以这里直接挂
+# 命名卷：只依赖卷名与一个自带 tar 的镜像，不解析 api 服务。
+#
+# 解析不出卷名或镜像时（手工建的卷、非 compose 部署）退回 compose run，
+# 行为与改动前一致。
+sforum_volume_tar() {
+  local mode="$1"
+  local volume_key="$2"
+  local container_dir="$3"
+  local archive="$4"
+  local volume image
 
-  [ -n "$container_dir" ] || sforum_die "归档卷时容器内目录为空。"
+  case "$container_dir" in
+    ""|/) sforum_die "卷挂载点非法：${container_dir:-<empty>}" ;;
+    /*) ;;
+    *) sforum_die "卷挂载点必须是绝对路径：$container_dir" ;;
+  esac
+  case "/$container_dir/" in
+    */../*) sforum_die "卷挂载点不得包含 .. 段：$container_dir" ;;
+  esac
+
+  volume="$(sforum_compose_volume_name "$volume_key" || true)"
+  image="$(sforum_volume_tool_image || true)"
+  if [ -n "$volume" ] && [ -n "$image" ]; then
+    case "$mode" in
+      create)
+        docker run --rm --entrypoint tar \
+          -v "$volume:$container_dir:ro" "$image" -C "$container_dir" -cf - . > "$archive"
+        ;;
+      extract)
+        docker run --rm -i --entrypoint tar \
+          -v "$volume:$container_dir" "$image" -C "$container_dir" -xf - < "$archive"
+        ;;
+      *) sforum_die "未知的卷操作：$mode" ;;
+    esac
+    return 0
+  fi
+
   # `run` 不接受 `--no-build`（那是 `up` / `build` 的 flag，真 compose 会直接
   # `unknown flag: --no-build`）。`run` 本来也不会隐式构建，所以这里不需要它。
-  if ! "${SFORUM_COMPOSE[@]}" run --rm -T --no-deps --pull never --entrypoint tar \
-    api -C "$container_dir" -cf - . > "$out"; then
-    sforum_die "读取容器目录失败：$container_dir"
+  case "$mode" in
+    create)
+      "${SFORUM_COMPOSE[@]}" run --rm -T --no-deps --pull never --entrypoint tar \
+        api -C "$container_dir" -cf - . > "$archive"
+      ;;
+    extract)
+      "${SFORUM_COMPOSE[@]}" run --rm -T --no-deps --pull never --entrypoint tar \
+        api -C "$container_dir" -xf - < "$archive"
+      ;;
+    *) sforum_die "未知的卷操作：$mode" ;;
+  esac
+}
+
+# 卷访问失败时把底层错误的第一行带出来。`读取容器目录失败` 本身不含原因，
+# 运维只能猜 —— 这条消息曾经掩盖过 compose 的 lstat 报错。
+sforum_volume_error_hint() {
+  local err_file="$1"
+  local first
+
+  [ -s "$err_file" ] || return 0
+  first="$(grep -v '^[[:space:]]*$' "$err_file" | head -n 1)"
+  [ -n "$first" ] || return 0
+  printf '（%s）' "$first"
+}
+
+# 从卷里读内容：不要求业务容器在跑，也不引入镜像之外的新工具。
+sforum_archive_volume() {
+  local volume_key="$1"
+  local container_dir="$2"
+  local out="$3"
+  local err_file hint
+
+  [ -n "$container_dir" ] || sforum_die "归档卷时容器内目录为空。"
+  err_file="$(mktemp "${TMPDIR:-/tmp}/sforum-volume-err.XXXXXX")"
+  if ! sforum_volume_tar create "$volume_key" "$container_dir" "$out" 2>"$err_file"; then
+    hint="$(sforum_volume_error_hint "$err_file")"
+    rm -f "$err_file"
+    sforum_die "读取容器目录失败：$container_dir$hint"
   fi
+  rm -f "$err_file"
   [ -s "$out" ] || sforum_die "容器目录产生了空归档：$container_dir"
   tar -tf "$out" >/dev/null 2>&1 || sforum_die "卷归档不可读：$out"
 }
@@ -517,8 +594,10 @@ sforum_collect_assets() {
   local assets_dir="$1"
 
   mkdir -p "$assets_dir"
-  sforum_archive_volume "$SFORUM_ATTACHMENT_CONTAINER_DIR" "$assets_dir/attachments.tar"
-  sforum_archive_volume "$EXTENSION_CONTAINER_DIR" "$assets_dir/extensions.tar"
+  sforum_archive_volume "$SFORUM_ATTACHMENT_VOLUME_KEY" \
+    "$SFORUM_ATTACHMENT_CONTAINER_DIR" "$assets_dir/attachments.tar"
+  sforum_archive_volume "$SFORUM_EXTENSION_VOLUME_KEY" \
+    "$EXTENSION_CONTAINER_DIR" "$assets_dir/extensions.tar"
   SFORUM_ATTACHMENT_ENTRIES="$(sforum_count_tar_entries "$assets_dir/attachments.tar")"
   SFORUM_EXTENSION_ENTRIES="$(sforum_count_tar_entries "$assets_dir/extensions.tar")"
 }
@@ -550,7 +629,7 @@ sforum_write_manifest() {
 sforum_restore_assets() {
   local archive_dir="$1"
   local snapshot_dir="$2"
-  local name dir archive
+  local name dir key archive
 
   mkdir -p "$snapshot_dir"
 
@@ -558,12 +637,11 @@ sforum_restore_assets() {
     archive="$archive_dir/$name.tar"
     [ -f "$archive" ] || continue
     case "$name" in
-      attachments) dir="$SFORUM_ATTACHMENT_CONTAINER_DIR" ;;
-      *) dir="$EXTENSION_CONTAINER_DIR" ;;
+      attachments) key="$SFORUM_ATTACHMENT_VOLUME_KEY"; dir="$SFORUM_ATTACHMENT_CONTAINER_DIR" ;;
+      *) key="$SFORUM_EXTENSION_VOLUME_KEY"; dir="$EXTENSION_CONTAINER_DIR" ;;
     esac
-    sforum_archive_volume "$dir" "$snapshot_dir/$name.before.tar"
-    if ! "${SFORUM_COMPOSE[@]}" run --rm -T --no-deps --pull never --entrypoint tar \
-      api -C "$dir" -xf - < "$archive"; then
+    sforum_archive_volume "$key" "$dir" "$snapshot_dir/$name.before.tar"
+    if ! sforum_volume_tar extract "$key" "$dir" "$archive"; then
       sforum_die "解包卷内容失败：$dir"
     fi
     printf 'Restored volume: %s\n' "$dir"
@@ -573,17 +651,16 @@ sforum_restore_assets() {
 # 回滚：把快照覆盖回去。恢复期间新增、而快照里没有的文件不会自动消失，会打印出来。
 sforum_restore_asset_snapshots() {
   local snapshot_dir="$1"
-  local name dir snapshot
+  local name dir key snapshot
 
   for name in attachments extensions; do
     snapshot="$snapshot_dir/$name.before.tar"
     [ -f "$snapshot" ] || continue
     case "$name" in
-      attachments) dir="$SFORUM_ATTACHMENT_CONTAINER_DIR" ;;
-      *) dir="$EXTENSION_CONTAINER_DIR" ;;
+      attachments) key="$SFORUM_ATTACHMENT_VOLUME_KEY"; dir="$SFORUM_ATTACHMENT_CONTAINER_DIR" ;;
+      *) key="$SFORUM_EXTENSION_VOLUME_KEY"; dir="$EXTENSION_CONTAINER_DIR" ;;
     esac
-    if ! "${SFORUM_COMPOSE[@]}" run --rm -T --no-deps --pull never --entrypoint tar \
-      api -C "$dir" -xf - < "$snapshot"; then
+    if ! sforum_volume_tar extract "$key" "$dir" "$snapshot"; then
       printf '警告：卷快照回滚失败，需人工恢复：%s（快照 %s）\n' "$dir" "$snapshot" >&2
       return 1
     fi
@@ -649,16 +726,16 @@ sforum_compare_tar_sizes() {
 sforum_verify_restored_assets() {
   local archive_dir="$1"
   local work_dir="$2"
-  local name dir archive
+  local name dir key archive
 
   for name in attachments extensions; do
     archive="$archive_dir/$name.tar"
     [ -f "$archive" ] || continue
     case "$name" in
-      attachments) dir="$SFORUM_ATTACHMENT_CONTAINER_DIR" ;;
-      *) dir="$EXTENSION_CONTAINER_DIR" ;;
+      attachments) key="$SFORUM_ATTACHMENT_VOLUME_KEY"; dir="$SFORUM_ATTACHMENT_CONTAINER_DIR" ;;
+      *) key="$SFORUM_EXTENSION_VOLUME_KEY"; dir="$EXTENSION_CONTAINER_DIR" ;;
     esac
-    sforum_archive_volume "$dir" "$work_dir/$name.after.tar"
+    sforum_archive_volume "$key" "$dir" "$work_dir/$name.after.tar"
     sforum_tar_sizes "$archive" "$work_dir/$name.want.list"
     sforum_tar_sizes "$work_dir/$name.after.tar" "$work_dir/$name.got.list"
     # 列表解析不出任何条目时不能当成「校验通过」：那是解析失败，不是空归档。

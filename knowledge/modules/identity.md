@@ -539,7 +539,12 @@ Initial identity foundation is implemented.
   misreported as a wrong password.
 - Password policy is now runtime configurable through public
   `identity.password.*` options. Username length/charset/reserved names use
-  `identity.username.*`. Login consecutive failures can lock via Redis using
+  `identity.username.*`. Unicode letters/numbers are the recommended charset;
+  the recommended minimum length is 2 and maximum is 20. Migration
+  `202612110001_unicode_username_min_length.sql` upgrades only the old Unicode
+  default minimum of 3, preserving ASCII and other operator values. Admin
+  registration settings restore the same recommended minimum of 2. Login
+  consecutive failures can lock via Redis using
   `identity.login.max_failures` and `identity.login.lockout_minutes`.
   The pair and IP dimensions retain temporary hard locks. Distributed failures
   against one account only set a short-lived verification marker at the higher
@@ -774,6 +779,11 @@ Initial identity foundation is implemented.
   Only `always` is a public option, so the login island can render ALTCHA before
   the first 422; `new_device`/`privileged` stay server-driven to avoid account
   enumeration.
+- Document CSP compatibility for ALTCHA is Host-owned: `worker-src 'self' blob:`
+  permits the bundled widget's object-URL Worker without enabling `data:` or
+  remote executable sources. Extensions still cannot widen `worker-src`.
+  Browser coverage is `tests/browser-altcha-csp.mjs`; the durable rationale is
+  `decisions/2026-12-10-altcha-blob-worker-csp.md`.
 - The Host registration island
   (`apps/web/app/components/identity/SFRegisterFormPage.vue`, mounted by
   `pages/register.vue` through `SFPageOutlet page="auth.register"`)

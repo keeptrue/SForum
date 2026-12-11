@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useActiveThemeSettings } from '~/composables/themes/useActiveThemeSettings'
+import { forumUserProfilePath } from '~/utils/forum/forumTaxonomy'
 import { userDisplayName } from '~/utils/forum/userDisplay'
 import { useAuthSession } from '~/composables/identity/useAuthSession'
 import { useForumHomeGreeting } from '~/composables/forum/useForumHomeGreeting'
@@ -48,7 +49,7 @@ const displayName = computed(() =>
 // 问候语按时段生成：SSR 用站点时区，挂载后改用访客本地时区。
 const { greetingKey } = useForumHomeGreeting()
 const profileTo = computed(() =>
-  user.value ? localePath(`/u/${user.value.username}`) : localePath('/login')
+  user.value ? localePath(forumUserProfilePath(user.value.username)) : localePath('/login')
 )
 const settingsTo = computed(() => localePath('/settings/profile'))
 const newTopicTo = computed(() => localePath('/topics/new'))

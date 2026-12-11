@@ -5,6 +5,7 @@ import {
 } from '../../app/utils/sfEditor'
 import {
   createSForumMentionExtensions,
+  findSForumMentionMatch,
   sforumMentionRanges,
   sforumMentionSuggestionAllowed
 } from '../../app/utils/editor/mentions'
@@ -29,6 +30,45 @@ const fakeMentions = {
   fetch: async (query: string) => [{ id: 1, username: `${query}user`, displayName: '测试用户' }],
   labels: { empty: '没有匹配的用户' }
 }
+
+function mentionPosition(text: string, cursor = text.length) {
+  return { pos: cursor + 1, nodeBefore: { isText: true, text } }
+}
+
+describe('mention suggestion matching', () => {
+  it.each(['@张三', ' @张三', '你好，@张三', '你好\n@张三', '(@张三'])('matches Chinese mentions after an allowed boundary: %s', (text) => {
+    expect(findSForumMentionMatch({
+      char: '@',
+      allowedPrefixes: [' '],
+      $position: mentionPosition(text)
+    })).toEqual({ range: { from: text.indexOf('@') + 1, to: text.indexOf('@') + 4 }, query: '张三', text: '@张三' })
+  })
+
+  it.each(['你好@张三', '用户@张三', 'a@张三', '_@张三', 'user@example.com', '＠张三'])('rejects embedded or non-ASCII at-signs: %s', (text) => {
+    expect(findSForumMentionMatch({
+      char: '@',
+      allowedPrefixes: [' '],
+      $position: mentionPosition(text)
+    })).toBeNull()
+  })
+
+  it('matches hyphenated Chinese names and enforces the 64-character limit', () => {
+    const match = findSForumMentionMatch({ char: '@', allowedPrefixes: [' '], $position: mentionPosition('@用户-123') })
+    expect(match?.query).toBe('用户-123')
+    expect(findSForumMentionMatch({ char: '@', allowedPrefixes: [' '], $position: mentionPosition(`@${'张'.repeat(64)}`) })?.query).toHaveLength(64)
+    expect(findSForumMentionMatch({ char: '@', allowedPrefixes: [' '], $position: mentionPosition(`@${'张'.repeat(65)}`) })).toBeNull()
+  })
+
+  it('matches the text before the cursor as the current token', () => {
+    const text = '@张三丰'
+    const match = findSForumMentionMatch({
+      char: '@',
+      allowedPrefixes: [' '],
+      $position: mentionPosition(text.slice(0, 3))
+    })
+    expect(match).toEqual({ range: { from: 1, to: 4 }, query: '张三', text: '@张三' })
+  })
+})
 
 describe('mention editor extensions', () => {
   it('suggestion + decoration plugins 仅在 mentions 注入时注册', () => {
@@ -83,6 +123,23 @@ describe('mention editor extensions', () => {
       }
       return true
     })
+    editor.destroy()
+  })
+
+  it('中文和标点后输入 @ 会请求中文候选', async () => {
+    const queries: string[] = []
+    const editor = createEditor('你好，', [...createSForumMentionExtensions({
+      ...fakeMentions,
+      fetch: async (query: string) => {
+        queries.push(query)
+        return [{ id: 1, username: `${query}丰`, displayName: '张三丰' }]
+      }
+    })])
+    const end = editor.state.doc.content.size
+    editor.chain().focus().insertContentAt({ from: end, to: end }, '@张三').run()
+    editor.commands.setTextSelection(end + 4)
+    await new Promise(resolve => setTimeout(resolve, 250))
+    expect(queries).toEqual(['张三'])
     editor.destroy()
   })
 

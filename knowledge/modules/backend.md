@@ -128,7 +128,7 @@ Container build acceleration (2026-11-25): `apps/api/Dockerfile` compiles the
 same fail-fast pool. The default `build` stage now compiles only `sforum-api`;
 `sforum-migrate` has an independent `migrate-build` stage, and the retired
 standalone `sforum-worker` target is gone. The first line remains the RV-18
-Go 1.26.11 base image. See
+Go 1.26.12 base image. See
 `decisions/2026-11-25-ci-container-and-path-gating.md`.
 
 Release asset critical path (2026-11-25): the darwin amd64/arm64 CLI archives
@@ -404,7 +404,7 @@ beyond the earlier search/cache read-path work:
 
 ## Planned Stack
 
-- Go 1.26.11+ (the toolchain anchor is `apps/api/go.mod`; docs and CI must
+- Go 1.26.12+ (the toolchain anchor is `apps/api/go.mod`; docs and CI must
   follow it).
 - Go Fiber v3.
 - PostgreSQL with `pgx/v5`.

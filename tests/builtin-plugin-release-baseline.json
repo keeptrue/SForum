@@ -2,36 +2,36 @@
   "sharedRuntimeDigest": "9f42357a0f3f681294390999accfe5a14f90aafcb2937399d29ca4a78d8e63da",
   "plugins": {
     "sforum.auth-github": {
-      "version": "1.0.14",
-      "sourceDigest": "89bbf8902b47b0a310a02c6ad1fb4bbf0fbb0db9ceda61288a744bd1dae6ca12"
+      "version": "1.0.15",
+      "sourceDigest": "104ca3f924b5cd68362352eb3feae002f8bc48fa7734c44ab577dbc7c0f5d411"
     },
     "sforum.content-policy": {
-      "version": "1.1.13",
-      "sourceDigest": "8e186f84c184dda86f8f4607edbf7b9a17daa7696bc83f4968fa558745dd3143"
+      "version": "1.1.14",
+      "sourceDigest": "dcde864164c5759d8699f15f2f4d0fa0fca9046b52a658c65a1fbb22bc1bc75a"
     },
     "sforum.search-site": {
-      "version": "1.0.12",
-      "sourceDigest": "3e64cbdecdc6be7dba50455b94789f73871edecb6495b70412d1825e4409a496"
+      "version": "1.0.13",
+      "sourceDigest": "f7085b41a93e2bab8fe33852e1c39b1539e7cb62199382317feca227e1aceb7d"
     },
     "sforum-shortcodes": {
-      "version": "1.3.10",
-      "sourceDigest": "15ab8c740be6d468d2fa049b6b80a102606f38d7098c285ba5215c2bcaaf983d"
+      "version": "1.3.11",
+      "sourceDigest": "014908a39426f2ab7888f74ec86a510e8b648cbe8aa882081335c11ee1575573"
     },
     "sforum.smtp": {
-      "version": "1.1.12",
-      "sourceDigest": "69670bbfc789c8279794eb1961568ba1e86f9d3f714b159408b56a59c5b674f1"
+      "version": "1.1.13",
+      "sourceDigest": "71db7a81158bd30003f3756cc803b80222014ecfc7477aff853078308a0dedb6"
     },
     "sforum.storage-fs": {
-      "version": "1.1.13",
-      "sourceDigest": "19f8ccfbcda156c6f02b0516606b589822421ecb97a9825d8ef061cf46e82b6e"
+      "version": "1.1.14",
+      "sourceDigest": "411aaf356454d0f059c254a615e42a04f9c6b3931bd4b0e587a1304989c74276"
     },
     "sforum.storage-s3": {
-      "version": "1.0.16",
-      "sourceDigest": "1ff787a492c5ef9d32f00d27429d93d2c80c128f47bc598384c2801de840c483"
+      "version": "1.0.17",
+      "sourceDigest": "c3d1254dd51866f1cb6224f5ac4ab7340f86b2c17165b16cb55c944ea10bd429"
     },
     "sforum.web-push": {
-      "version": "1.0.12",
-      "sourceDigest": "1963281512d4db87c1bacafe6a2ecc44342cbf9973484ee333645922285bdc77"
+      "version": "1.0.13",
+      "sourceDigest": "d3a010509565f47f5b0658349cb1e53a7bfca639fffc3f6f9ebcbcbab610dda9"
     }
   }
 }

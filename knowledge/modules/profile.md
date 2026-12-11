@@ -6,6 +6,12 @@ Member public profiles and current-user profile settings.
 
 - `apps/api/app/Models/Profile` package: types, store interface, service,
   postgres store.
+- Public profile/activity/bookmark/badge routes decode the username path segment
+  exactly once through `app/http.DecodePathSegment`. Fiber keeps percent-encoded
+  parameters by default; without this boundary an encoded Chinese username was
+  queried as `%E5%BC%A0%E4%B8%89` and returned a false 404. Malformed escapes,
+  encoded separators, and controls return the existing `profile.invalid` 400.
+  Decision: `decisions/2026-12-11-unicode-usernames.md`.
 - `Service.SearchPublicUsers` / `Store.SearchPublicUsers` is the bounded public
   member lookup (default 8, max 20, query max 80 runes) used by the AI reply
   bot's `user-search` tool. It requires a non-empty query (an empty one would

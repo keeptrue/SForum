@@ -822,11 +822,17 @@ function submitSearch(query: string) {
     padding: 0 12px;
   }
 
-  .navbar__desktop-nav,
   .navbar__search,
   .navbar__new-topic,
   .navbar__new-topic-placeholder,
   .navbar__auth-link {
+    display: none;
+  }
+
+  /* 桌面导航的根节点同时是 SFPublicNavigationLinks 的根，它自带的
+     `.sf-public-navigation-links { display: flex }` 与外层 scoped 规则同优先级，
+     生产构建里后者先加载，于是在窄屏反盖了隐藏。这里多一层属性选择器把优先级抬上去。 */
+  .navbar__inner .navbar__desktop-nav {
     display: none;
   }
 

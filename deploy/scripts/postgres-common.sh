@@ -24,6 +24,8 @@ SFORUM_DEPLOY_RC=".deployrc"
 SFORUM_TOPOLOGY="single"
 SFORUM_COMPOSE=()
 POSTGRES_ACTOR=""
+# 读卷用的一次性容器镜像缓存：同一轮备份/恢复里只解析一次。
+SFORUM_VOLUME_TOOL_IMAGE=""
 
 sforum_die() {
   printf '%s\n' "$*" >&2
@@ -164,10 +166,45 @@ sforum_require_compose_file() {
   [ -f "$1" ] || sforum_die "Missing compose file: $1"
 }
 
+# compose 的 `!reset`（compose.release.yaml 用它清掉 build）要求 >= 2.24.4。
+# deploy.sh 的 compose_version_supported 是同一判据，改这里时一起改。
+sforum_compose_supports_reset() {
+  local raw major minor patch
+  raw="$(docker compose version --short 2>/dev/null || true)"
+  raw="${raw#v}"
+  raw="${raw%%-*}"
+  IFS='.' read -r major minor patch <<< "$raw"
+  [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ && "$patch" =~ ^[0-9]+$ ]] || return 1
+  (( major > 2 || (major == 2 && minor > 24) || (major == 2 && minor == 24 && patch >= 4) ))
+}
+
+# 发布安装的版本号：deploy.sh 已经 export SFORUM_VERSION；独立跑脚本时依次看
+# .deployrc 与 VERSION 文件（后者是 version=X.Y.Z 的格式）。镜像 tag 带 v 前缀，
+# VERSION 文件不带，所以这里统一补齐再校验。
+sforum_release_version() {
+  local raw=""
+
+  if [ -n "${SFORUM_VERSION:-}" ]; then
+    raw="$SFORUM_VERSION"
+  else
+    raw="$(sforum_rc_value version)"
+    if [ -z "$raw" ] && [ -f VERSION ]; then
+      raw="$(sed -n 's/^version=//p' VERSION | tail -n 1)"
+    fi
+  fi
+  [ -n "$raw" ] || return 1
+  case "$raw" in
+    v*) ;;
+    *) raw="v$raw" ;;
+  esac
+  [[ "$raw" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]] || return 1
+  printf '%s\n' "$raw"
+}
+
 # 组装 compose 命令并导出路径模板需要的版本变量。与 deploy.sh 的
 # COMPOSE / BLUE_GREEN_COMPOSE 保持同一份文件集合顺序，避免两套真值。
 sforum_configure_compose() {
-  local rc_version blue green file
+  local rc_version blue green file release_version
 
   SFORUM_TOPOLOGY="$(sforum_topology)"
 
@@ -179,6 +216,21 @@ sforum_configure_compose() {
   rc_version="$(sforum_rc_value version)"
   if [ -n "$rc_version" ]; then
     export SFORUM_VERSION="$rc_version"
+  fi
+
+  # 发布安装必须带上 compose.release.yaml：它把 api / web / migrate 的 build 清掉
+  # 并钉上发布镜像。漏了它，api 就只剩 compose.yaml 的 build 段
+  # （context: .、dockerfile: apps/api/Dockerfile），而发布安装目录里没有源码树 ——
+  # 任何 `compose run api`（备份/恢复读写卷）都会先尝试构建，死在 dockerfile 路径
+  # 解析上（`resolve : lstat <实例目录>/apps: no such file or directory`），
+  # 容器根本没起来，备份还没碰到数据就失败。源码安装没有可解析的版本号，不受影响。
+  if [ "$SFORUM_TOPOLOGY" != "blue-green" ] && [ -f compose.release.yaml ] && \
+    sforum_compose_supports_reset; then
+    release_version="$(sforum_release_version || true)"
+    if [ -n "$release_version" ]; then
+      export SFORUM_VERSION="$release_version"
+      SFORUM_COMPOSE+=(-f compose.release.yaml)
+    fi
   fi
 
   [ "$SFORUM_TOPOLOGY" = "blue-green" ] || return 0
@@ -196,6 +248,55 @@ sforum_configure_compose() {
   export SFORUM_BLUE_VERSION="$blue"
   export SFORUM_GREEN_VERSION="$green"
   SFORUM_COMPOSE+=(-f compose.release.yaml -f compose.zero-downtime.yaml --profile zero-downtime)
+}
+
+# ---- 命名卷定位：读写卷时不经过 compose run -------------------------------
+# 备份/恢复要在「被保护的服务配置写错、容器起不来」的时候照常工作，所以卷访问走
+# `docker run -v <命名卷>`。它只依赖两个稳定事实：compose 给卷打的标签，以及
+# postgres 容器（此时必然在跑）的镜像自带 tar。
+
+# compose 项目名取 `compose config` 首行的 name:。config 不触发构建、也不解析
+# bind 源，是这条路径上唯一安全的 compose 调用。
+sforum_compose_project() {
+  "${SFORUM_COMPOSE[@]}" config 2>/dev/null | sed -n 's/^name: //p' | head -n 1
+}
+
+# 真实卷名：先按 compose 写的标签找（卷被改名、项目名被覆盖时依然正确），
+# 再退回 compose 的默认命名 <project>_<key>。
+sforum_compose_volume_name() {
+  local key="$1"
+  local project name
+
+  [ -n "$key" ] || return 1
+  project="$(sforum_compose_project)"
+  [ -n "$project" ] || return 1
+  name="$(docker volume ls \
+    --filter "label=com.docker.compose.project=$project" \
+    --filter "label=com.docker.compose.volume=$key" \
+    --format '{{.Name}}' 2>/dev/null | head -n 1)"
+  if [ -z "$name" ]; then
+    name="${project}_${key}"
+    docker volume inspect "$name" >/dev/null 2>&1 || return 1
+  fi
+  printf '%s\n' "$name"
+}
+
+# 读卷用的镜像：正在跑的 postgres 容器的镜像（alpine 基础镜像自带 tar）。
+# 刻意不用 api 镜像 —— 那正是可能起不来的那个服务。
+sforum_volume_tool_image() {
+  local cid image
+
+  if [ -n "${SFORUM_VOLUME_TOOL_IMAGE:-}" ]; then
+    printf '%s\n' "$SFORUM_VOLUME_TOOL_IMAGE"
+    return 0
+  fi
+  cid="$("${SFORUM_COMPOSE[@]}" ps -q postgres 2>/dev/null | head -n 1)"
+  [ -n "$cid" ] || return 1
+  image="$(docker inspect --format '{{.Config.Image}}' "$cid" 2>/dev/null || true)"
+  [ -n "$image" ] || return 1
+  docker image inspect "$image" >/dev/null 2>&1 || return 1
+  SFORUM_VOLUME_TOOL_IMAGE="$image"
+  printf '%s\n' "$image"
 }
 
 # 备份清单（manifest.env）是纯 key=value，不用 source：归档来自外部，只允许被解析。

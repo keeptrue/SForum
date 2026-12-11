@@ -31,7 +31,11 @@ func (h *Controller) publicBookmarks(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	view, err := h.service.ListProfileBookmarks(c.Context(), c.Params("username"), viewer, profileQueryInt(c, "page"), profileQueryInt(c, "perPage"))
+	username, err := profileUsername(c)
+	if err != nil {
+		return err
+	}
+	view, err := h.service.ListProfileBookmarks(c.Context(), username, viewer, profileQueryInt(c, "page"), profileQueryInt(c, "perPage"))
 	if err != nil {
 		return mapProfileError(err)
 	}

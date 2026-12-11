@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { forumUserProfilePath } from '~/utils/forum/forumTaxonomy'
 import { useSForumSeo } from '~/composables/seo/useSForumSeo'
 import { userDisplayName } from '~/utils/forum/userDisplay'
 import { FORUM_PERMISSIONS, usePermissions } from '~/composables/identity/usePermissions'
@@ -115,7 +116,7 @@ const topicCreateGate = computed(() => resolveTopicCreateGate({
 // 等级卡挂在公开资料页（`/u/<username>`）：门控解释指向本人页，运营不用再解释路径。
 const profileLevelPath = computed(() => {
   const username = user.value?.username
-  return username ? localePath(`/u/${username}`) : localePath('/')
+  return username ? localePath(forumUserProfilePath(username)) : localePath('/')
 })
 
 const { data: categoryGroups, pending: categoriesPending } = await useAsyncData(

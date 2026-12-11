@@ -18,7 +18,7 @@ func TestCommunityPolicyDefaultsPresent(t *testing.T) {
 	}
 	want := map[string]string{
 		NameIdentityRegistrationMode:        "open",
-		NameIdentityUsernameMinLength:       "3",
+		NameIdentityUsernameMinLength:       "2",
 		NameIdentityUsernameMaxLength:       "20",
 		NameIdentityUsernameCharset:         "unicode_letters_numbers",
 		NameIdentityLoginMaxFailures:        "10",

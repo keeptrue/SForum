@@ -51,7 +51,7 @@ const HOST_BASELINE_DIRECTIVES = [
   { name: 'object-src', sources: ["'none'"] },
   { name: 'script-src', sources: ["'self'"] },
   { name: 'style-src', sources: ["'self'", "'unsafe-inline'"] },
-  { name: 'worker-src', sources: ["'self'"] }
+  { name: 'worker-src', sources: ["'self'", 'blob:'] }
 ]
 
 describe('public page document CSP policy', () => {
@@ -174,7 +174,7 @@ describe('public page document CSP policy', () => {
     // 后端基线已放开 https:（全站下发后外链图会被拦），逐字对齐。
     expect(header).toContain("img-src 'self' blob: data: https:")
     expect(directiveSources(header, 'default-src')).toEqual(["'none'"])
-    expect(directiveSources(header, 'worker-src')).toEqual(["'self'"])
+    expect(directiveSources(header, 'worker-src')).toEqual(["'self'", 'blob:'])
   })
 
   it('adds the dev toolchain sources to connect-src only when dev is on', () => {
