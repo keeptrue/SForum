@@ -176,7 +176,7 @@ jobs:
           # 现在三处同源：apps/api/go.mod 的 go 指令 == apps/api/Dockerfile 的
           # golang 基础镜像 tag == 这里的 go-version-input。三处相等由
           # scripts/ci/release-tooling-gate.sh 逐条断言，任一处单独漂移直接红。
-          go-version-input: '1.26.11'
+          go-version-input: '1.26.12'
           cache-dependency-path: apps/api/go.sum
           work-dir: apps/api
           go-package: ./...

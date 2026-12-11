@@ -1,6 +1,6 @@
 module github.com/keeptrue/sforum/extensions/fixtures/plugins/sforum-custom-content/backend
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/jackc/pgx/v5 v5.10.0

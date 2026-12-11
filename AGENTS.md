@@ -47,7 +47,7 @@ development adapters so extensions do not need raw host authority.
 Monorepo with a Go API, Nuxt web app, shared contracts, extensions, knowledge,
 tests, docs, and deployment assets.
 
-- `apps/api` - Go 1.26.11 API and embedded worker; module
+- `apps/api` - Go 1.26.12 API and embedded worker; module
   `github.com/keeptrue/sforum/apps/api`, toolchain anchored in
   `apps/api/go.mod`.
   - `cmd/` - `api`, `migrate`, `sforum` CLI; standalone worker startup is

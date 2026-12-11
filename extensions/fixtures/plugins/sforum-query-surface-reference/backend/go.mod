@@ -1,6 +1,6 @@
 module github.com/keeptrue/sforum/extensions/fixtures/plugins/sforum-query-surface-reference/backend
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/keeptrue/sforum/apps/api v0.0.0
