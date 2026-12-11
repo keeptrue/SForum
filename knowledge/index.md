@@ -8,8 +8,9 @@ archives are historical evidence, not current status.
 
 ### CI/CD And Test Speedup (2026-11-24 / 2026-11-25)
 
-- Status: M0-M6 landed; waiting for a real Release run, remote confirmation,
-  and GHCR path observations.
+- Status: M0-M6 landed and confirmed by the real v3.2.2 Release run on
+  2026-12-11 (24/24 jobs green; GHCR multi-arch images and release assets
+  published).
 - No-cache `./scripts/test.sh`: about 195s in the M5 record; steady
   `./scripts/test.sh --fast`: about 43s.
 - Handoff: [2026-11-25-ci-cd-test-speedup-batch4.md](sessions/2026-11-25-ci-cd-test-speedup-batch4.md)

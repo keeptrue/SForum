@@ -1,6 +1,6 @@
 # 2026-11-24 CI/CD 与测试全链路二次提速任务书
 
-**Status**: active（2026-11-25；M0–M6 landed，待真实 Release run 与远端确认）
+**Status**: landed（2026-12-11；M0–M6 landed，真实 v3.2.2 Release run 全绿，远端与 GHCR 产物确认）
 **Owner**: 2026-11-24 session
 **前置基础**: 接续 [2026-10-23 全量测试提速任务书](./2026-10-23-test-suite-speedup.md)（已完成集群分片、`--with-compat`、`test.sh` 三线并行与 `--fast`）。
 
