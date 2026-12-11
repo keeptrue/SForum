@@ -53,6 +53,16 @@ func setViewerScopedResponse(c fiber.Ctx) {
 	c.Vary(fiber.HeaderCookie, fiber.HeaderAuthorization, fiber.HeaderAcceptLanguage)
 }
 
+// profileUsername decodes one username path segment for all public profile
+// endpoints. Fiber preserves percent-encoding unless global UnescapePath is on.
+func profileUsername(c fiber.Ctx) (string, error) {
+	username, err := apphttp.DecodePathSegment(c.Params("username"))
+	if err != nil {
+		return "", fiber.NewError(fiber.StatusBadRequest, profile.CodeProfileInvalid)
+	}
+	return username, nil
+}
+
 func (h *Controller) publicProfile(c fiber.Ctx) error {
 	setViewerScopedResponse(c)
 	if err := h.requireGuestRead(c); err != nil {
@@ -66,7 +76,11 @@ func (h *Controller) publicProfile(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	data, err := h.service.GetPublicProfileForViewer(c.Context(), c.Params("username"), viewer)
+	username, err := profileUsername(c)
+	if err != nil {
+		return err
+	}
+	data, err := h.service.GetPublicProfileForViewer(c.Context(), username, viewer)
 	if err != nil {
 		return mapProfileError(err)
 	}
@@ -77,8 +91,12 @@ func (h *Controller) publicActivities(c fiber.Ctx) error {
 	if err := h.requireGuestRead(c); err != nil {
 		return err
 	}
+	username, err := profileUsername(c)
+	if err != nil {
+		return err
+	}
 	data, err := h.service.ListPublicActivities(c.Context(), profile.ListActivitiesInput{
-		Username: c.Params("username"),
+		Username: username,
 		Kind:     c.Query("kind"),
 		Page:     profileQueryInt(c, "page"),
 		PerPage:  profileQueryInt(c, "perPage"),

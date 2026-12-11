@@ -20,7 +20,7 @@ const form = reactive({
   registrationMode: 'open' as RegistrationMode,
   requireEmailVerification: false,
   blockPostingUntilVerified: true,
-  usernameMinLength: 3,
+  usernameMinLength: 2,
   usernameMaxLength: 20,
   usernameCharset: 'unicode_letters_numbers' as 'unicode_letters_numbers' | 'ascii',
   usernameReserved: '',
@@ -42,7 +42,7 @@ const initial = computed(() => {
     registrationMode,
     requireEmailVerification: normalizeEnabledOption(map.value['identity.registration.require_email_verification']?.value, false),
     blockPostingUntilVerified: normalizeEnabledOption(map.value['identity.registration.block_posting_until_verified']?.value, true),
-    usernameMinLength: boundedInteger(map.value['identity.username.min_length']?.value, 3, 2, 32),
+    usernameMinLength: boundedInteger(map.value['identity.username.min_length']?.value, 2, 2, 32),
     usernameMaxLength: boundedInteger(map.value['identity.username.max_length']?.value, 20, 2, 64),
     usernameCharset: map.value['identity.username.charset']?.value === 'ascii' ? 'ascii' as const : 'unicode_letters_numbers' as const,
     usernameReserved: map.value['identity.username.reserved']?.value || '',
@@ -68,7 +68,7 @@ async function save() {
     successTitle: t('admin.settings.saved'),
     failureTitle: t('admin.settings.saveFailed'),
     prepare: () => {
-      form.usernameMinLength = boundedInteger(form.usernameMinLength, 3, 2, 32)
+      form.usernameMinLength = boundedInteger(form.usernameMinLength, 2, 2, 32)
       form.usernameMaxLength = boundedInteger(form.usernameMaxLength, 20, 2, 64)
       if (form.usernameMaxLength < form.usernameMinLength) form.usernameMaxLength = form.usernameMinLength
       form.nicknameMinLength = boundedInteger(form.nicknameMinLength, 2, 1, 32)
@@ -112,7 +112,7 @@ function restoreRecommended() {
       registrationMode: 'open',
       requireEmailVerification: false,
       blockPostingUntilVerified: true,
-      usernameMinLength: 3,
+      usernameMinLength: 2,
       usernameMaxLength: 20,
       usernameCharset: 'unicode_letters_numbers',
       usernameReserved: 'admin,administrator,system,sforum,root,support,moderator,mod,official,null,undefined',

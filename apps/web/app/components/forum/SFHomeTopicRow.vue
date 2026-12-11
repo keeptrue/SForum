@@ -6,7 +6,7 @@
  * 呈现用 Tailwind + 公共 token；主题换肤走 L0 变量，深度定制走 Component Registry / L2。
  */
 import type { ForumTopicExtensionBadge, ForumTopicSummary } from '~/utils/forum/forumTaxonomy'
-import { forumAuthorName, forumTagPath, forumTopicExtensionLabel } from '~/utils/forum/forumTaxonomy'
+import { forumAuthorName, forumTagPath, forumTopicExtensionLabel, forumUserProfilePath } from '~/utils/forum/forumTaxonomy'
 import { highlightSegments, tokenizeQuery } from '~/utils/forum/searchHighlight'
 import {
   forumCategoryChipToneClass,
@@ -150,7 +150,7 @@ const pillBase =
           <NuxtLink
             v-if="topic.author"
             class="truncate font-medium text-[var(--sf-public-text-muted)] no-underline hover:text-[var(--sf-accent)]"
-            :to="localePath(`/u/${topic.author.username}`)"
+            :to="localePath(forumUserProfilePath(topic.author.username))"
           >
             {{ authorName }}
           </NuxtLink>
@@ -163,7 +163,7 @@ const pillBase =
               <NuxtLink
                 v-if="lastReplyAuthor?.username"
                 class="truncate font-medium text-[var(--sf-public-text-muted)] no-underline hover:text-[var(--sf-accent)]"
-                :to="localePath(`/u/${lastReplyAuthor.username}`)"
+                :to="localePath(forumUserProfilePath(lastReplyAuthor.username))"
               >
                 {{ lastReplyName }}
               </NuxtLink>

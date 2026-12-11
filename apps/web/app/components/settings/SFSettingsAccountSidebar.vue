@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { forumUserProfilePath } from '~/utils/forum/forumTaxonomy'
 import { useAuthSession } from '~/composables/identity/useAuthSession'
 import { FORUM_PERMISSIONS, usePermissions } from '~/composables/identity/usePermissions'
 import { useForumApi } from '~/composables/forum/useForumApi'
@@ -55,7 +56,7 @@ const categories = computed(() => categoryGroups.value.flatMap(group => group.ca
 const categoryTopicTotal = computed(() => categories.value.reduce((sum, category) => sum + (category.topicCount || 0), 0))
 const canCreateTopic = computed(() => can(FORUM_PERMISSIONS.topicCreate))
 const resolvedPublicProfilePath = computed(() => props.publicProfilePath
-  || (user.value?.username ? localePath(`/u/${user.value.username}`) : undefined))
+  || (user.value?.username ? localePath(forumUserProfilePath(user.value.username)) : undefined))
 </script>
 
 <template>

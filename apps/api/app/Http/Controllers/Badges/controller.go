@@ -11,6 +11,7 @@ import (
 	apphttp "github.com/keeptrue/sforum/apps/api/app/Http"
 	badges "github.com/keeptrue/sforum/apps/api/app/Models/Badges"
 	identity "github.com/keeptrue/sforum/apps/api/app/Models/Identity"
+	profile "github.com/keeptrue/sforum/apps/api/app/Models/Profile"
 	authsession "github.com/keeptrue/sforum/apps/api/app/Support/AuthSession"
 	"github.com/keeptrue/sforum/apps/api/app/Support/RuleEngine"
 )
@@ -189,7 +190,10 @@ func (h *Controller) publicProfileBadges(c fiber.Ctx) error {
 	if err := h.requireFeature(c.Context()); err != nil {
 		return err
 	}
-	username := c.Params("username")
+	username, err := apphttp.DecodePathSegment(c.Params("username"))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, profile.CodeProfileInvalid)
+	}
 	userID, err := h.resolveProfileUser(c.Context(), username)
 	if err != nil {
 		return err

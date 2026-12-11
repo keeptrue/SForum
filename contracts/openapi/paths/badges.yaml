@@ -48,6 +48,8 @@ profileBadgesByUsername:
           application/json:
             schema:
               "$ref": "../schemas/badges.yaml#/ApiResponseProfileBadges"
+      '400':
+        "$ref": "../components/responses.yaml#/BadRequest"
       '403':
         "$ref": "../components/responses.yaml#/Forbidden"
       '404':

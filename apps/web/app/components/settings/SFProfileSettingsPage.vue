@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useSForumSeo } from '~/composables/seo/useSForumSeo'
+import { forumUserProfilePath } from '~/utils/forum/forumTaxonomy'
 import { userDisplayName } from '~/utils/forum/userDisplay'
 import { useProfileApi, type ProfileData, type PublicProfile } from '~/composables/profile/useProfileApi'
 import { useAuthSession } from '~/composables/identity/useAuthSession'
@@ -94,7 +95,7 @@ const errorSummary = computed(() => {
 const currentAvatar = computed(() => profile.value?.profile.avatar || null)
 // 预览跟着草稿走：改了昵称但没保存时，右侧应该显示改后的名字。
 const displayName = computed(() => draft.displayName.trim() || userDisplayName(profile.value))
-const publicProfilePath = computed(() => profile.value ? localePath(`/u/${profile.value.username}`) : undefined)
+const publicProfilePath = computed(() => profile.value ? localePath(forumUserProfilePath(profile.value.username)) : undefined)
 const publicProfilePrefix = computed(() => `${siteDomain.value}/u/`)
 const joinedLabel = computed(() => profile.value ? formatDateOnly(profile.value.joinedAt) : '')
 const publicWebsiteText = computed(() => {

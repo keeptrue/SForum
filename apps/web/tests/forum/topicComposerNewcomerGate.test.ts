@@ -8,6 +8,7 @@ import {
   type NewcomerGateSnapshot
 } from '~/composables/profile/useTrustLevel'
 import { compileSfcSource, compileVueSfc, flushPromises, mount } from '../helpers/vueSfc'
+import { forumUserProfilePath } from '~/utils/forum/forumTaxonomy'
 
 /**
  * 发帖页的三分支拒绝卡（D35 前端部分）。
@@ -115,6 +116,7 @@ const SFTopicComposerPage = await compileVueSfc(composerPagePath, 'sf-topic-comp
   FORUM_PERMISSIONS: { topicCreate: 'topic.create' },
   usePermissions: () => ({ can: () => canCreateTopic }),
   useAuthSession: () => ({ user: ref({ id: 1, username: 'alice' }) }),
+  forumUserProfilePath,
   useForumContentLimits: () => ({
     limits: ref(limits),
     runeLength: (value: string) => value.length,

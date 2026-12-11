@@ -4,8 +4,9 @@ import { fileURLToPath } from 'node:url'
 import {
   forumReactionRosterCanLoadMore,
   forumReactionRosterMerge,
-  forumReactionRosterTotal
+  forumReactionRosterTotal,
 } from '~/utils/forum/forumReaction'
+import { forumUserProfilePath } from '~/utils/forum/forumTaxonomy'
 import { compileVueSfc, flushPromises, mount } from '../helpers/vueSfc'
 
 const rosterPath = fileURLToPath(new URL('../../app/components/forum/SFReactionRoster.vue', import.meta.url))
@@ -28,6 +29,7 @@ const Roster = await compileVueSfc(rosterPath, 'reaction-roster', {
   forumReactionRosterCanLoadMore,
   forumReactionRosterMerge,
   forumReactionRosterTotal,
+  forumUserProfilePath,
   useI18n: () => ({
     t: (key: string, params?: { count?: number }) => (params?.count != null ? `${key}:${params.count}` : key)
   }),
@@ -50,7 +52,7 @@ function mountRoster(props: Record<string, unknown> = {}) {
     props: { targetType: 'topic', targetId: 7, active: false, count: 5, ...props },
     global: {
       stubs: {
-        NuxtLink: { template: '<a><slot /></a>' },
+        NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
         SFAvatar: true,
         UIcon: true
       }
@@ -59,6 +61,16 @@ function mountRoster(props: Record<string, unknown> = {}) {
 }
 
 describe('reaction roster pagination', () => {
+  test('encodes Chinese usernames in profile links', async () => {
+    respond = async () => ({ items: [{ ...user(1, '张三'), username: '张三' }], total: 1, hasMore: false })
+    const wrapper = mountRoster({ active: true })
+    try {
+      await flushPromises()
+      expect(wrapper.get('.sf-roster__name').attributes('href')).toBe('/u/%E5%BC%A0%E4%B8%89')
+    } finally {
+      wrapper.unmount()
+    }
+  })
   test('stays quiet until the popover opens, then loads the first page', async () => {
     calls.length = 0
     selfUser.value = null

@@ -47,6 +47,43 @@ func TestControllerPublicProfileRead(t *testing.T) {
 	}
 }
 
+func TestControllerPublicProfileDecodesChineseUsername(t *testing.T) {
+	app, _, store := newProfileTestApp()
+	resp := performProfileRequest(t, app, nethttp.MethodGet, "/api/v1/profiles/%E5%BC%A0%E4%B8%89", nil, nil)
+	defer resp.Body.Close()
+	if resp.StatusCode != nethttp.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.StatusCode)
+	}
+	if store.lookedUpUsername != "张三" {
+		t.Fatalf("lookup username = %q, want 张三", store.lookedUpUsername)
+	}
+}
+
+func TestProfileUsernamePathParamRejectsMalformedEncoding(t *testing.T) {
+	if _, err := apphttp.DecodePathSegment("%ZZ"); err == nil {
+		t.Fatal("expected malformed escape to fail")
+	}
+	if _, err := apphttp.DecodePathSegment("a%2Fb"); err == nil {
+		t.Fatal("encoded path separator must fail")
+	}
+	got, err := apphttp.DecodePathSegment("%E5%BC%A0%E4%B8%89")
+	if err != nil || got != "张三" {
+		t.Fatalf("decoded username = %q, %v; want 张三", got, err)
+	}
+}
+
+func TestControllerPublicActivitiesDecodesChineseUsername(t *testing.T) {
+	app, _, store := newProfileTestApp()
+	resp := performProfileRequest(t, app, nethttp.MethodGet, "/api/v1/profiles/%E5%BC%A0%E4%B8%89/activities", nil, nil)
+	defer resp.Body.Close()
+	if resp.StatusCode != nethttp.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.StatusCode)
+	}
+	if store.lookedUpUsername != "张三" {
+		t.Fatalf("lookup username = %q, want 张三", store.lookedUpUsername)
+	}
+}
+
 func TestControllerPublicProfileRequiresLoginBeforeLoadingData(t *testing.T) {
 	app, _, store := newProfileTestAppWithPolicy(profileForumReadPolicy{guestRead: "login_required", ok: true})
 	resp := performProfileRequest(t, app, nethttp.MethodGet, "/api/v1/profiles/alice", nil, nil)
@@ -310,6 +347,7 @@ func (f profileRouteProviderFunc) RegisterRoutes(api fiber.Router) { f(api) }
 type profileFakeStore struct {
 	// lookupErr 让用户名解析失败（不存在/已删除）走既有 not-found 路径。
 	lookupErr          error
+	lookedUpUsername   string
 	user               profile.UserProfileSummary
 	profile            profile.Profile
 	stats              profile.ProfileStats
@@ -339,7 +377,8 @@ func (s *profileFakeStore) GetAvatarAttachment(context.Context, int64) (profile.
 	return profile.AvatarAttachment{}, profile.ErrProfileInvalid
 }
 
-func (s *profileFakeStore) GetUserSummaryByUsername(context.Context, string) (profile.UserProfileSummary, error) {
+func (s *profileFakeStore) GetUserSummaryByUsername(_ context.Context, username string) (profile.UserProfileSummary, error) {
+	s.lookedUpUsername = username
 	s.publicProfileCalls++
 	if s.lookupErr != nil {
 		return profile.UserProfileSummary{}, s.lookupErr

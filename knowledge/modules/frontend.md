@@ -16,6 +16,12 @@ responsibilities.
 - Same-origin API proxy retries failed `GET`/`HEAD` requests at most nine times
   after the initial attempt (500 ms apart) so an API Air reload does not drop
   immutable theme assets. Unsafe requests are never retried.
+- Public profile links use `forumUserProfilePath` so Chinese usernames are
+  URL-encoded once. Editor mention suggestions share the backend grammar
+  (Unicode letters/numbers/`_`/`-`, 64 code points, non-name prefix boundary),
+  including Chinese punctuation and newline boundaries while continuing to
+  exclude email-like and embedded-word at-signs. Decision:
+  `decisions/2026-12-11-unicode-usernames.md`.
 - Host resource delivery keeps public immutable theme bytes under
   `/_sforum/assets`; trusted admin component bytes load through the
   digest-bound `/api/v1/admin/extensions/{id}/frontend/assets/{digest}/{asset}`
