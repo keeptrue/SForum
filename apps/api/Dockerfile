@@ -1,4 +1,4 @@
-FROM golang:1.26.12-alpine AS base
+FROM golang:1.27.0-alpine AS base
 
 ARG SFORUM_BUILTIN_BUILD_JOBS=4
 
@@ -96,7 +96,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -buildvcs=false \
 	-ldflags="-s -w -X github.com/keeptrue/sforum/apps/api/version.Current=${SFORUM_VERSION} -X github.com/keeptrue/sforum/apps/api/version.Commit=${SFORUM_COMMIT} -X github.com/keeptrue/sforum/apps/api/version.BuildTime=${SFORUM_BUILD_TIME}" \
 	-o /out/sforum-api ./cmd/api
 
-FROM golang:1.26.12-alpine AS migrate-build
+FROM golang:1.27.0-alpine AS migrate-build
 
 WORKDIR /app/apps/api
 RUN apk add --no-cache ca-certificates
@@ -112,7 +112,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -buildvcs=false \
 	-ldflags="-s -w -X github.com/keeptrue/sforum/apps/api/version.Current=${SFORUM_VERSION} -X github.com/keeptrue/sforum/apps/api/version.Commit=${SFORUM_COMMIT} -X github.com/keeptrue/sforum/apps/api/version.BuildTime=${SFORUM_BUILD_TIME}" \
 	-o /out/sforum-migrate ./cmd/migrate
 
-FROM alpine:3.24 AS api
+FROM alpine:3.25 AS api
 
 # 运行镜像在构建时升级基础包：`alpine:3.24` 标签解析到的 rootfs 可能落后于
 # Alpine 仓库（实测 3.24.4 带 busybox 1.37.0-r31 / openssl 3.5.9-r0，两者都有
@@ -131,7 +131,7 @@ USER sforum
 EXPOSE 8080
 CMD ["sforum-api"]
 
-FROM alpine:3.24 AS migrate
+FROM alpine:3.25 AS migrate
 
 RUN apk upgrade --no-cache && \
 	apk add --no-cache ca-certificates && \
